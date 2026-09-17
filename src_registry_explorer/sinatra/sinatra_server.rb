@@ -22,6 +22,7 @@ class RegistryExplorerFront < Sinatra::Base
   @@current_session = nil
 
   before do
+    TimeMeasurer.start_measurement
     session[:attestations_exploring] ||= false
     @@current_session = session
   end
