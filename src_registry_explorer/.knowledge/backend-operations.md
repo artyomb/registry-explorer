@@ -9,6 +9,7 @@
 | REGISTRY_HOST | HTTP(S) API URL; bare host:port remains supported |
 | IMAGES_REGISTRY_HOST | Registry hostname displayed in image references |
 | READ_ONLY_MODE | true; enforced below every mutation entry point; DBG defaults to false |
+| REGISTRY_AUTO_CLEANUP | Empty/absent disables; JSON daily UTC schedule and retention policy |
 | STORAGE_LOCK_PATH | v2/.registry-explorer.lock; same underlying file across instances |
 | CACHE_AUTO_REFRESH | true; worker starts lazily on first data access |
 | CACHE_REFRESH_INTERVAL | 1800 seconds; must be positive |
@@ -29,6 +30,65 @@ Administrators must exclude pushes and other external writers during cleanup/GC.
 The explorer flock serializes explorer operations, not Distribution or native GC.
 Pulls can remain available during maintenance.
 
+## Automatic cleanup
+
+Enable only on writable registry storage, using the explorer's environment:
+
+```sh
+export READ_ONLY_MODE=false
+export REGISTRY_AUTO_CLEANUP='{"time_utc":"00:00","keep_last":10,"keep_days":30}'
+```
+
+The root and CI/deployment Compose definitions forward this variable, defaulting
+to empty. Restart/recreate the explorer to apply changed configuration. Invalid
+JSON, unknown fields, an invalid time, nonpositive/noninteger retention values or
+enabled cleanup in read-only mode cause startup failure.
+
+- `time_utc` is required: daily HH:MM, 00:00 through 23:59, always UTC.
+- `keep_last` includes the current version and retains the newest dated history.
+- `keep_days` retains versions created on or after scheduled time minus that many
+  24-hour days. Dates are image build times, not push times.
+- Null or an omitted retention field disables that condition. At least one must
+  be active. Both active conditions protect their union, not their intersection.
+- Current versions, undated history, shared dependencies and linked referrers
+  remain protected. Retention can therefore keep more than the configured count.
+
+Count-only and date-only examples:
+
+```json
+{"time_utc":"01:30","keep_last":10,"keep_days":null}
+{"time_utc":"00:00","keep_last":null,"keep_days":30}
+```
+
+The job applies retention to all tags, then physically collects all unprotected
+blobs, including previously unused content. Unlike manual tag cleanup, it includes
+GC. Intentionally retained untagged/digest-only images need a retained owner;
+otherwise they are eligible for collection.
+
+The scheduler starts during app boot even without incoming requests or automatic
+cache refresh. Missed runs are skipped, not executed at startup or outside the
+60-second launch window. A run can wait for the shared storage lock after launch.
+Stopping the service waits for active cleanup to finish.
+
+Keep the shared storage lock and its sibling `.auto-cleanup.lock` and
+`.auto-cleanup.json` files persistent and accessible to all workers/replicas. The
+JSON stores `last_attempt` and `last_success` UTC dates. Daily attempts are claimed
+before deletion; failed/crashed jobs are not retried by another worker that day.
+Corrupt state blocks cleanup and is reported in logs. Do not remove/reset these
+files on a running deployment; investigate failures with the explorer stopped.
+Use the same schedule/policy on every instance accessing the same registry.
+
+Logs report the next UTC run, policy/cutoff, phase duration, completed removals and
+failures using stack-service-base. Startup warns about concurrent pushes. No
+automatic push blocking is performed: notifying users does not prevent race
+conditions or corruption if they push during cleanup. Keep registry backups.
+
+Distribution's descriptor cache can report stale metadata for removed unused
+digests after filesystem GC, including a successful HEAD without blob data.
+Inspect physical storage to confirm removal and validate retained image bytes,
+not only HEAD responses. Restarting the registry clears its in-memory cache;
+the explorer does not automatically restart or reconfigure Distribution.
+
 ## Build and run
 
 Docker builds Ruby 3.4.11, installs the frozen lock with Bundler 4.0.22, runs the
@@ -40,8 +100,8 @@ definition. For deployment, configure the storage mount, registry API URL,
 permissions, shared lock and read-only mode. Deploy read-only first and verify
 health/catalog before enabling mutation.
 
-The root `docker-compose.yaml` is the only local development setup, pinning
-Registry 3.1.2 by digest. Both services use writable
+`debugging_registry_explorer/docker-compose.yaml` is the only local development
+setup, pinning Registry 3.1.2 by digest. Both services use writable
 `debugging_registry_explorer/registry_data/`; the original backup is never mounted.
 Registry environment settings enable writes and API deletion;
 explorer READ_ONLY_MODE=false enables retagging, deletion, retention and GC.
@@ -63,17 +123,27 @@ default build network instead.
 Runtime services still use the isolated compose network and loopback port bindings.
 
 ```sh
-docker compose up --build -d
+docker compose -f debugging_registry_explorer/docker-compose.yaml up --build -d
 ```
 
 Registry API: `http://127.0.0.1:5500`; Docker explorer:
 `http://127.0.0.1:7003`. Both ports are loopback-only.
 
-For IDE development, start only the registry, then run the shared Rack
+For IDE Docker development, run the shared `registry-explorer (local Docker)`
+configuration from [.run/registry-explorer.run.xml](../../.run/registry-explorer.run.xml).
+Its Build mode is Always (`--build`), without `--no-cache`. The Compose service
+also uses `pull_policy: build` and `build.no_cache: false`, so running the Compose
+file directly rebuilds rather than starting a stale explorer image. The Dockerfile
+installs system tools and locked gems before copying sources; source-only changes
+reuse those layers. Changed gem definitions invalidate the gem-install layer.
+Builds still run the ordinary specs; CI and production builds are unchanged.
+Do not prune Docker's build cache between normal debug runs.
+
+For native Ruby debugging, start only the registry, then run the shared Rack
 `config.ru` configuration from [.run/config.ru.run.xml](../../.run/config.ru.run.xml):
 
 ```sh
-docker compose up -d registry
+docker compose -f debugging_registry_explorer/docker-compose.yaml up -d registry
 ```
 
 The IDE serves `http://127.0.0.1:7000`, reads the same writable copy on the host,

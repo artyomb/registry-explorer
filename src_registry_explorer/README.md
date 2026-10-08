@@ -9,13 +9,19 @@ coordinates maintenance through a shared storage lock.
 - `config.ru`: Rack setup, request context and Sinatra application.
 - `config.rb`: logging, telemetry and runtime defaults.
 - `sinatra/sinatra_server.rb`: HTTP routes and template rendering.
-- `backend/`: storage, manifest graph, snapshots, maintenance, API and archive readers.
+- `backend/`: storage, manifest graph, snapshots, maintenance, daily cleanup, API and archive readers.
 - `utils/`: template helpers and measurement utilities.
 - `spec/`: unit, request and opt-in real-registry integration tests.
 - `benchmarks/`: refresh and synthetic scaling measurements.
 
 The Docker runtime uses Ruby 3.4.11 and Bundler 4.0.22. Dependencies are pinned in
 `Gemfile.lock`; `.ruby-version` selects the development Ruby version.
+
+Local Docker development uses
+[debugging_registry_explorer/docker-compose.yaml](../debugging_registry_explorer/docker-compose.yaml)
+and the shared `registry-explorer (local Docker)` IDE run. Each launch builds with
+caching: source edits reuse the system-tool and gem layers, while specs still run
+before startup. The native `config.ru` run remains available for Ruby debugging.
 
 ## Tests
 

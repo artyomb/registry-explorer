@@ -61,6 +61,35 @@ RSpec.describe 'Real registry mutation contracts', :registry_integration do
                         digest: index[:digest], protected_referrer: referrer[:digest]})
   end
 
+  it 'runs scheduled retention and GC while preserving a historical digest current for another tag' do
+    @repo = 'registry-explorer-integration/scheduled'
+    old_config = upload(JSON.generate({created: '2020-01-01T00:00:00Z', architecture: 'amd64', os: 'linux',
+                                      config: {}, rootfs: {type: 'layers', diff_ids: []}}), 'application/vnd.oci.image.config.v1+json')
+    old_manifest = {schemaVersion: 2, mediaType: 'application/vnd.oci.image.manifest.v1+json', config: old_config, layers: []}
+    old = put_manifest(old_manifest, 'moving')
+    put_manifest(old_manifest, 'release')
+    new_config = upload(JSON.generate({created: '2026-10-08T00:00:00Z', architecture: 'amd64', os: 'linux',
+                                      config: {}, rootfs: {type: 'layers', diff_ids: []}}), 'application/vnd.oci.image.config.v1+json')
+    current = put_manifest(old_manifest.merge(config: new_config), 'moving')
+    orphan = upload('unreferenced integration blob', 'application/octet-stream')
+    configuration = RegistryExplorer::AutoCleanup.parse('{"time_utc":"00:00","keep_last":1,"keep_days":null}')
+    cleaner = RegistryExplorer::AutoCleanup.new(@runtime, configuration)
+    FileUtils.rm_f("#{@runtime.storage.lock_path}.auto-cleanup.json")
+    result = cleaner.send(:run_scheduled, Time.now.utc)
+    expect(result[:blobs]).to be >= 1
+    # Distribution may retain descriptor metadata after out-of-process filesystem GC.
+    expect(File).not_to exist(@runtime.storage.blob_path(orphan[:digest].delete_prefix('sha256:')))
+    [['release', old], ['moving', current]].each do |name, manifest|
+      response = @http.get("/v2/#{@repo}/manifests/#{name}") { |request| request.headers['Accept'] = manifest[:mediaType] }
+      expect(response.status).to eq(200)
+      expect(response.headers['docker-content-digest']).to eq(manifest[:digest])
+      expect(Digest::SHA256.hexdigest(response.body)).to eq(manifest[:digest].delete_prefix('sha256:'))
+    end
+    expect(File).not_to exist(File.join(@runtime.storage.tag_path(@repo, 'moving'), 'index/sha256', old[:digest].delete_prefix('sha256:')))
+    expect(@runtime.refresh.problem_blobs).to be_empty
+    expect(cleaner.send(:run_scheduled, Time.now.utc)).to be_nil
+  end
+
   def upload(bytes, type)
     sha = Digest::SHA256.hexdigest(bytes)
     response = @http.post("/v2/#{@repo}/blobs/uploads/")

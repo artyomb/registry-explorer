@@ -14,6 +14,7 @@ services:
       - 7000:7000
     environment:
       READ_ONLY_MODE: "${READ_ONLY_MODE:-true}"
+      REGISTRY_AUTO_CLEANUP: "${REGISTRY_AUTO_CLEANUP:-}"
       REGISTRY_HOST: "${REGISTRY_API_URL:-http://registry:5000}"
       PERFORMANCE: "true"
       CONSOLE_LEVEL: info

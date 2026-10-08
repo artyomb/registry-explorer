@@ -33,22 +33,46 @@ not coordinate Distribution itself.
 
 ## Local Development
 
-The root [docker-compose.yaml](docker-compose.yaml) is the only local development
-configuration. It enables retagging, deletion and GC on a writable copy, never on
-the original backup. Before the first run, create that copy without hard links:
+The [debugging Compose file](debugging_registry_explorer/docker-compose.yaml) is
+the only local development configuration. It enables retagging, deletion and GC
+on a writable copy, never on the original backup. Before the first run, create
+that copy without hard links:
 
 ```sh
 cp -a --reflink=auto registry_example_backup debugging_registry_explorer/registry_data
-docker compose up --build -d
+docker compose -f debugging_registry_explorer/docker-compose.yaml up --build -d
 ```
 
 Run the copy command only when `registry_data` does not exist; do not merge it into
 an existing development registry. The Registry API is at `http://127.0.0.1:5500`
 and the Docker explorer at `http://127.0.0.1:7003`.
 
-For IDE development, use `docker compose up -d registry`, then run the shared
-`config.ru` configuration at `http://127.0.0.1:7000`. It uses the same writable data.
+In the IDE, run the shared `registry-explorer (local Docker)` configuration. It
+builds before startup with Docker's cache enabled. Source-only changes reuse the
+system-tool and gem installation layers; changing `Gemfile` or `Gemfile.lock`
+reinstalls gems. The build still runs specs before starting the service.
+
+For native Ruby debugging, use
+`docker compose -f debugging_registry_explorer/docker-compose.yaml up -d registry`,
+then run the shared `config.ru` configuration at `http://127.0.0.1:7000`.
+It uses the same writable data without building the explorer Docker image.
 The compose definition under `docker/` is for CI image builds, not local startup.
+
+## Automatic Cleanup
+
+Daily retention and garbage collection are opt-in:
+
+```sh
+export READ_ONLY_MODE=false
+export REGISTRY_AUTO_CLEANUP='{"time_utc":"00:00","keep_last":10,"keep_days":30}'
+```
+
+`time_utc` is the daily UTC execution time. `keep_last` includes the current version;
+`keep_days` protects recent build dates. Both conditions protect their union.
+Either retention field may be null or omitted, but at least one must be configured.
+Unset/empty configuration disables the scheduler. See
+[Backend Operations](src_registry_explorer/.knowledge/backend-operations.md#automatic-cleanup)
+for deployment, missed runs, shared state and external-push risks.
 
 ## Tests
 

@@ -4,6 +4,7 @@ ENV['CONSOLE_LEVEL'] = 'error'
 ENV['OTEL_EXPORTER_OTLP_ENDPOINT'] = ''
 ENV['PROMETHEUS_METRICS_EXPORT'] = 'false'
 ENV['CACHE_AUTO_REFRESH'] = 'false'
+ENV['REGISTRY_AUTO_CLEANUP'] = ''
 
 require 'simplecov'
 SimpleCov.start do

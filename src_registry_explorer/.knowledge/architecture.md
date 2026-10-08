@@ -32,6 +32,10 @@ and [performance.md](performance.md) for measurements and diagnostics.
   are only requested subsets and are rechecked against fresh disk state. Protected
   blob presence is checked after successful sweeps. Failures invalidate cache state
   and report completed physical removals/API deletions, not fabricated success.
+- AutoCleanup validates optional JSON configuration and starts a daily UTC worker
+  at application boot, independently of HTTP traffic and cache auto-refresh. It
+  restarts on runtime access after a fork. Shared election/state files alongside
+  the storage lock prevent duplicate daily attempts across workers and replicas.
 - RegistryClient uses persistent Faraday connections and bounded timeouts, with
   safe-method retries only. Retagging uses original bytes. Hard digest deletion is
   rejected when another retained tag/parent needs that digest.
@@ -95,6 +99,38 @@ Hard digest deletion is repository-wide, so retained owners and parent manifests
 are checked before the API call. Maintenance removes eligible metadata first,
 then unreachable blobs, and verifies protected blob presence after the sweep.
 
+## Scheduled cleanup
+
+`REGISTRY_AUTO_CLEANUP` is absent/empty by default. When enabled it requires
+`READ_ONLY_MODE=false`, an explicit `time_utc` in HH:MM format, and at least one
+positive integer `keep_last` or `keep_days`. Null or omitted retention fields
+disable that condition. The policies are combined as a union; creation timestamps
+come from image configs, not registry push times.
+
+The worker calculates the cutoff from the scheduled UTC instant minus `keep_days`
+times 86,400 seconds. It does not catch up at startup, and skips a launch missed by
+60 seconds or more. Clock changes are checked at least once per minute. Shutdown
+wakes an idle worker immediately and waits for active maintenance to finish.
+
+Each due run claims its UTC date durably before mutation. A nonblocking election
+lock prevents overlapping scheduled workers; an atomically replaced JSON state
+stores the last attempt and success dates. Failed/crashed attempts are not retried
+automatically that day. Invalid state fails closed. All instances must share these
+files and use the same schedule/policy.
+
+`MaintenanceService.clean_registry` reuses retention selection, retained-graph
+protection, metadata detachment and GC sweeping. A single fresh snapshot and
+exclusive storage lock cover the complete operation. Protected reachability is
+calculated from the planned remaining roots before mutation; the same validated
+inventory is used for the sweep without a second scan. It collects both newly
+orphaned and previously unreferenced blobs, never discarding retained history.
+Maintenance invalidates snapshots even on failure. It is resumable, not transactional.
+
+Startup logs warn that overlapping external pushes can corrupt data. The scheduler
+does not implement a push barrier or modify UI behavior; operating warnings do not
+eliminate that risk. Untagged images without a retained owner or protected referrer
+relationship are eligible for GC.
+
 ## Runtime
 
 stack-service-base 0.0.109 owns logging, OTEL, Rack integration and the cheap built-in
@@ -109,8 +145,10 @@ and Gemfile.lock pins dependencies. Registry storage uses Distribution's filesys
 layout. Parsed records and snapshots live in process memory; no database or external
 cache service is required. Memory usage grows with registry metadata and history.
 
-Local development uses the single root docker-compose.yaml and a writable copy at
-debugging_registry_explorer/registry_data. The shared IDE run uses that same copy
-and API; both explorers share the default lock inside its v2 directory. This local
+Local development uses debugging_registry_explorer/docker-compose.yaml and a writable
+copy at debugging_registry_explorer/registry_data. The shared Docker IDE run rebuilds
+with caching on each launch; system-tool and gem layers precede source copying.
+The native config.ru IDE run uses the same copy and API without building Docker.
+Both explorers share the default lock inside its v2 directory. This local
 configuration explicitly enables mutations on the copy, never on the original
 backup. Other deployments default to read-only mode unless explicitly configured.

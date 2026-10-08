@@ -7,31 +7,27 @@ module RegistryExplorer
     end
 
     def clean_tags(items, conditions)
-      raise InvalidInput, 'Retention conditions must be an object' unless conditions.is_a?(Hash) && !conditions.empty?
-      count = conditions[:at_least_to_retain_number]
-      raise InvalidInput, 'Retention count must be a non-negative integer' if count && (!count.is_a?(Integer) || count.negative?)
-      deadline = conditions[:deadline_to_retain]
-      raise InvalidInput, 'Retention deadline must be a string' if deadline && !deadline.is_a?(String)
-      deadline = deadline && !deadline.empty? ? Time.parse(deadline) : nil
-      raise InvalidInput, 'Provide a retention count or non-empty deadline' if count.nil? && deadline.nil?
+      policy = retention_policy(conditions)
       selected = validate_tags(items)
       mutate(:retention) do |snapshot|
-        removals = {}
-        selected.each do |repo, name|
-          tag = snapshot.tag(repo, name)
-          retained = Set[tag[:current_index_sha256]]
-          history = tag[:index_Nodes].reject { |entry| retained.include?(entry[:node].sha256) }
-          dated, unknown = history.partition { |entry| entry[:node].created_at }
-          dated = dated.sort_by { |entry| Time.parse(entry[:node].created_at) }.reverse
-          dated.first([count.to_i - 1, 0].max).each { |entry| retained << entry[:node].sha256 } if count
-          dated.each { |entry| retained << entry[:node].sha256 if deadline && Time.parse(entry[:node].created_at) >= deadline }
-          unknown.each { |entry| retained << entry[:node].sha256 }
-          removals[[repo, name]] = history.map { |entry| entry[:node].sha256 }.to_set - retained
-        end
-        detach(snapshot, removals)
+        detach(snapshot, retention_removals(snapshot, selected, *policy))
       end
-    rescue ArgumentError
-      raise InvalidInput, 'Invalid retention deadline or image creation date'
+    end
+
+    def clean_registry(conditions)
+      policy = retention_policy(conditions)
+      mutate(:automatic_cleanup) do |snapshot|
+        selected = snapshot.scan[:repositories].flat_map do |repo, data|
+          data[:tags].keys.map { |tag| [repo, tag] }
+        end
+        removals = retention_removals(snapshot, selected, *policy)
+        protected = surviving_blobs(snapshot, removals)
+        retained = detach(snapshot, removals, protected: protected)
+        # The exclusive lock keeps this inventory valid across retention and the sweep.
+        requested = snapshot.scan[:inventory].keys.to_set - protected
+        collected = sweep(snapshot, requested, protected)
+        retained.merge(collected) { |_, first, second| first + second }.merge(tags_examined: selected.size)
+      end
     end
 
     def delete_images(items, soft: true)
@@ -90,26 +86,7 @@ module RegistryExplorer
       requested = candidates.map { |sha| @storage.digest(sha) }.to_set
       mutate(:garbage_collection) do |snapshot|
         protected = snapshot.protected_blobs(discard_history: discard_history)
-        eligible = (requested & snapshot.scan[:inventory].keys.to_set) - protected
-        counts = {blobs: 0, layers: 0, revisions: 0, indexes: 0, skipped: (requested - eligible).size,
-                  candidates: requested.size, protected: protected.size}
-        next counts if requested.empty?
-        snapshot.scan[:repositories].each do |name, repo|
-          (repo[:layers] & eligible).each do |sha|
-            counts[:layers] += remove(File.join(repo[:path], '_layers/sha256', sha))
-          end
-          (repo[:revisions] & eligible).each { |sha| counts[:revisions] += remove(@storage.revision_path(name, sha)) }
-          repo[:tags].each do |tag, info|
-            info[:indexes].each do |sha|
-              next if sha == info[:current]
-              next unless eligible.include?(sha) || (!repo[:linked].include?(sha) && !protected.include?(sha))
-              counts[:indexes] += remove(File.join(@storage.tag_path(name, tag), 'index/sha256', sha))
-            end
-          end
-        end
-        eligible.each { |sha| counts[:blobs] += remove(File.dirname(@storage.blob_path(sha))) }
-        verify_protected(protected)
-        counts
+        sweep(snapshot, requested, protected)
       end
     end
 
@@ -127,6 +104,58 @@ module RegistryExplorer
     end
 
     private
+
+    def retention_policy(conditions)
+      raise InvalidInput, 'Retention conditions must be an object' unless conditions.is_a?(Hash) && !conditions.empty?
+      count = conditions[:at_least_to_retain_number]
+      raise InvalidInput, 'Retention count must be a non-negative integer' if count && (!count.is_a?(Integer) || count.negative?)
+      deadline = conditions[:deadline_to_retain]
+      raise InvalidInput, 'Retention deadline must be a string' if deadline && !deadline.is_a?(String)
+      deadline = deadline && !deadline.empty? ? Time.parse(deadline) : nil
+      raise InvalidInput, 'Provide a retention count or non-empty deadline' if count.nil? && deadline.nil?
+      [count, deadline]
+    rescue ArgumentError
+      raise InvalidInput, 'Invalid retention deadline or image creation date'
+    end
+
+    def retention_removals(snapshot, selected, count, deadline)
+      selected.to_h do |repo, name|
+        tag = snapshot.tag(repo, name)
+        retained = Set[tag[:current_index_sha256]]
+        history = tag[:index_Nodes].reject { |entry| retained.include?(entry[:node].sha256) }
+        dated, unknown = history.partition { |entry| entry[:node].created_at }
+        dated = dated.sort_by { |entry| Time.parse(entry[:node].created_at) }.reverse
+        dated.first([count.to_i - 1, 0].max).each { |entry| retained << entry[:node].sha256 } if count
+        dated.each { |entry| retained << entry[:node].sha256 if deadline && Time.parse(entry[:node].created_at) >= deadline }
+        unknown.each { |entry| retained << entry[:node].sha256 }
+        [[repo, name], history.map { |entry| entry[:node].sha256 }.to_set - retained]
+      end
+    rescue ArgumentError
+      raise InvalidInput, 'Invalid retention deadline or image creation date'
+    end
+
+    def sweep(snapshot, requested, protected)
+      eligible = (requested & snapshot.scan[:inventory].keys.to_set) - protected
+      counts = {blobs: 0, layers: 0, revisions: 0, indexes: 0, skipped: (requested - eligible).size,
+                candidates: requested.size, protected: protected.size}
+      return counts if requested.empty?
+      snapshot.scan[:repositories].each do |name, repo|
+        (repo[:layers] & eligible).each do |sha|
+          counts[:layers] += remove(File.join(repo[:path], '_layers/sha256', sha))
+        end
+        (repo[:revisions] & eligible).each { |sha| counts[:revisions] += remove(@storage.revision_path(name, sha)) }
+        repo[:tags].each do |tag, info|
+          info[:indexes].each do |sha|
+            next if sha == info[:current]
+            next unless eligible.include?(sha) || (!repo[:linked].include?(sha) && !protected.include?(sha))
+            counts[:indexes] += remove(File.join(@storage.tag_path(name, tag), 'index/sha256', sha))
+          end
+        end
+      end
+      eligible.each { |sha| counts[:blobs] += remove(File.dirname(@storage.blob_path(sha))) }
+      verify_protected(protected)
+      counts
+    end
 
     def validate_tags(items)
       raise InvalidInput, 'Tag selection must be an array' unless items.is_a?(Array)

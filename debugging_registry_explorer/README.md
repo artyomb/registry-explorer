@@ -12,12 +12,25 @@ production. Ordinary specs use their own fixtures.
 - `config_snapshots/`: two JSON image configs for comparing build metadata/history.
 
 `registry_data/` is the writable local development registry, copied from
-`../registry_example_backup/` without hard links. The root
-[docker-compose.yaml](../docker-compose.yaml) and shared IDE run both use this copy. Tag creation, deletion
-and GC are enabled, so its contents will change during manual testing. The default
+`../registry_example_backup/` without hard links.
+[docker-compose.yaml](docker-compose.yaml) and the shared IDE runs use this copy.
+Tag creation, deletion and GC are enabled, so its contents will change during manual testing. The default
 lock lives inside its v2 directory and is shared by Docker and the IDE.
 The original backup remains untouched and is not mounted into either service.
 `../temp/` is the DBG storage fallback, not the compose/IDE data source.
+
+From the repository root, start both services with:
+
+```sh
+docker compose -f debugging_registry_explorer/docker-compose.yaml up --build -d
+```
+
+In the IDE, use the shared `registry-explorer (local Docker)` run configuration.
+Each launch rebuilds with caching, reusing tool and gem installation layers when
+only sources change. Specs still run when sources change. The explorer is at
+`http://127.0.0.1:7003` and the Registry API at `http://127.0.0.1:5500`.
+The native `config.ru` run remains available at `http://127.0.0.1:7000`; start only
+`registry` with the same Compose file before using it.
 
 Use [benchmarks](../src_registry_explorer/benchmarks/) for read-only refresh and
 synthetic scaling measurements, and [integration specs](../src_registry_explorer/spec/integration/)

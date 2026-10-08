@@ -8,7 +8,7 @@ module RegistryExplorer
     TAG = /\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}\z/
     REPOSITORY = /\A[a-z0-9]+(?:[._-]+[a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-]+[a-z0-9]+)*)*\z/
 
-    attr_reader :root
+    attr_reader :root, :lock_path
 
     def initialize(root, lock_path: nil)
       @root = File.exist?(root) ? File.realpath(root) : File.expand_path(root)
