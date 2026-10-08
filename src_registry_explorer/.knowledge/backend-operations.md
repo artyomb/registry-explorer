@@ -222,11 +222,34 @@ history policy is not the explorer's retention policy.
 
 ## Failure and rollback
 
-Incomplete/unsupported retained graphs return 409 before GC. Malformed input is
-400, read-only mutation 403 and missing data 404. Failure logs include the phase,
-error and completed removal counts. Filesystem/API mutations are not transactional:
-a failure can follow earlier completed steps. Inspect the outcome and obtain a
+Incomplete/unsupported retained runnable graphs return 409 before maintenance.
+Malformed input is 400, read-only mutation 403 and missing data 404. Failure logs
+include the phase, error and completed removal counts. Filesystem/API mutations are
+not transactional: a failure can follow earlier completed steps. Inspect the outcome and obtain a
 fresh preview before retrying. Uncertain PUT/DELETE outcomes are never auto-retried.
+
+Missing or invalid clearly identified attestation manifests, compatibility configs
+and in-toto payloads do not block tag/history deletion, manual retention, GC or
+scheduled cleanup. This policy is always active for maintenance; no extra environment
+setting is required. Identification follows the Docker attestation index annotation
+plus unknown/unknown platform, explicit Docker attestation artifact type, or legacy
+all-in-toto manifests without another artifact type. Unknown platform alone, arbitrary
+JSON, generic referrers and ordinary image layers are not exempt. Missing runnable
+manifests/configs/layers and invalid filesystem links remain blockers.
+
+The operation logs a warning with attestation_warnings and at most ten example
+problems. Completion counts include the same unique-problem count; HTTP deletion
+and cleanup responses append a warning to the existing success message. Scheduled
+cleanup with only attestation warnings counts as successful. Current/retained image
+bytes, shared history and all readable existing attestation dependencies remain
+protected. A digest also required by a runnable image must pass strict validation.
+Unreferenced metadata with no readable retained owner may be collected.
+
+This tolerance does not repair indexes or restore missing provenance/SBOM data:
+health views continue to show these problems. Retagging an incomplete index still
+fails, because the registry must validate the original manifest's dependencies.
+Restore metadata from a backup or republish the image to repair it; do not rewrite
+blob JSON under its old digest. Keep external writers stopped for maintenance.
 
 Every attempted mutation invalidates cache state. The next data request builds a
 fresh generation. Repeated GC skips removed/protected candidates safely.

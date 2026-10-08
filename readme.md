@@ -19,6 +19,11 @@ administrators must prevent external pushes, uploads, writers and native registr
 GC. Explorer instances coordinate through a shared filesystem lock; that lock does
 not coordinate Distribution itself.
 
+Missing or invalid clearly identified attestations produce warnings during
+deletion and cleanup rather than blocking them. Existing reachable image data
+and shared current/history digests remain protected. Missing runnable image data
+still blocks maintenance; health views continue to report attestation problems.
+
 ## Documentation
 
 - [Service Guide](src_registry_explorer/README.md): entry points and tests.

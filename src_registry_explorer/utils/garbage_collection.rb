@@ -35,5 +35,11 @@ end
 
 def perform_gc(blobs, discard_history: false)
   counts = CachesManager.runtime.maintenance.collect(blobs, discard_history: discard_history)
-  [200, "Garbage collection completed successfully: #{counts[:blobs]} blobs, #{counts[:layers]} layers, #{counts[:revisions]} revisions, #{counts[:indexes]} indexes removed; #{counts[:skipped]} protected or unavailable candidates skipped"]
+  message = "Garbage collection completed successfully: #{counts[:blobs]} blobs, #{counts[:layers]} layers, #{counts[:revisions]} revisions, #{counts[:indexes]} indexes removed; #{counts[:skipped]} protected or unavailable candidates skipped"
+  [200, maintenance_message(message, counts)]
+end
+
+def maintenance_message(message, counts)
+  return message unless counts[:attestation_warnings].to_i.positive?
+  "#{message}. Warning: #{counts[:attestation_warnings]} missing or invalid attestation blobs were ignored; existing image data remains protected"
 end

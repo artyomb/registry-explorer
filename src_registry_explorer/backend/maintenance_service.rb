@@ -9,19 +9,19 @@ module RegistryExplorer
     def clean_tags(items, conditions)
       policy = retention_policy(conditions)
       selected = validate_tags(items)
-      mutate(:retention) do |snapshot|
-        detach(snapshot, retention_removals(snapshot, selected, *policy))
+      mutate(:retention) do |snapshot, warnings|
+        detach(snapshot, retention_removals(snapshot, selected, *policy), warnings: warnings)
       end
     end
 
     def clean_registry(conditions)
       policy = retention_policy(conditions)
-      mutate(:automatic_cleanup) do |snapshot|
+      mutate(:automatic_cleanup) do |snapshot, warnings|
         selected = snapshot.scan[:repositories].flat_map do |repo, data|
           data[:tags].keys.map { |tag| [repo, tag] }
         end
         removals = retention_removals(snapshot, selected, *policy)
-        protected = surviving_blobs(snapshot, removals)
+        protected = surviving_blobs(snapshot, removals, warnings: warnings)
         retained = detach(snapshot, removals, protected: protected)
         # The exclusive lock keeps this inventory valid across retention and the sweep.
         requested = snapshot.scan[:inventory].keys.to_set - protected
@@ -35,7 +35,7 @@ module RegistryExplorer
       selected = items.map do |repo, tag, sha|
         [@storage.repository(repo), @storage.tag_name(tag), @storage.digest(sha)]
       end.uniq
-      mutate(:delete_images) do |snapshot|
+      mutate(:delete_images) do |snapshot, warnings|
         removals, deleted_tags = {}, Set.new
         selected.each do |repo, name, sha|
           info = snapshot.scan[:repositories].fetch(repo)[:tags].fetch(name)
@@ -44,7 +44,7 @@ module RegistryExplorer
           (removals[[repo, name]] ||= Set.new) << sha
           deleted_tags << [repo, name] if !soft && info[:current] == sha
         end
-        protected = surviving_blobs(snapshot, removals, deleted_tags)
+        protected = surviving_blobs(snapshot, removals, deleted_tags, warnings: warnings)
         if !soft
           raise UnsafeOperation, 'Registry API is not configured' unless @runtime.client
           selected.each do |_, _, sha|
@@ -60,13 +60,13 @@ module RegistryExplorer
 
     def delete_tags(items, soft: true)
       selected = validate_tags(items)
-      mutate(:delete_tags) do |snapshot|
+      mutate(:delete_tags) do |snapshot, warnings|
         removals = selected.to_h do |repo, name|
           info = snapshot.scan[:repositories].fetch(repo)[:tags].fetch(name)
           [[repo, name], info[:indexes] | Set[info[:current]]]
         end
         deleted_tags = selected.to_set
-        protected = surviving_blobs(snapshot, removals, deleted_tags)
+        protected = surviving_blobs(snapshot, removals, deleted_tags, warnings: warnings)
         unless soft
           raise UnsafeOperation, 'Registry API is not configured' unless @runtime.client
           selected.each do |repo, name|
@@ -84,8 +84,8 @@ module RegistryExplorer
     def collect(candidates, discard_history: false)
       raise InvalidInput, 'GC candidates must be an array of SHA-256 digests' unless candidates.is_a?(Array)
       requested = candidates.map { |sha| @storage.digest(sha) }.to_set
-      mutate(:garbage_collection) do |snapshot|
-        protected = snapshot.protected_blobs(discard_history: discard_history)
+      mutate(:garbage_collection) do |snapshot, warnings|
+        protected = snapshot.protected_blobs(discard_history: discard_history, warnings: warnings)
         sweep(snapshot, requested, protected)
       end
     end
@@ -166,16 +166,18 @@ module RegistryExplorer
       previous = Fiber[:registry_maintenance_progress]
       raise ReadOnlyError, 'Registry explorer is in read-only mode' if @runtime.read_only
       stats = {removed_entries: 0}
+      warnings = {}
       Fiber[:registry_maintenance_progress] = stats
       result = RegistryExplorer.measure(stats, phase) do
         @storage.with_lock(write: true) do
           begin
-            yield @runtime.manager.build
+            yield @runtime.manager.build, warnings
           ensure
             @runtime.manager.invalidate
           end
         end
       end
+      result = result.merge(attestation_warnings: warnings.size) unless warnings.empty?
       RegistryExplorer.log('Registry maintenance completed', stats.merge(result))
       result
     rescue KeyError
@@ -187,7 +189,7 @@ module RegistryExplorer
       Fiber[:registry_maintenance_progress] = previous
     end
 
-    def surviving_blobs(snapshot, removals, deleted_tags = Set.new)
+    def surviving_blobs(snapshot, removals, deleted_tags = Set.new, warnings: nil)
       raise UnsafeOperation, 'Registry metadata contains invalid or missing links; repair them before maintenance' unless snapshot.scan[:errors].empty?
       roots = Set.new
       snapshot.scan[:repositories].each do |repo, data|
@@ -198,11 +200,11 @@ module RegistryExplorer
         end
       end
       linked = snapshot.scan[:repositories].values.reduce(Set.new) { |set, repo| set | repo[:linked] }
-      snapshot.graph.protect(roots, linked)
+      snapshot.graph.protect(roots, linked, warnings: warnings)
     end
 
-    def detach(snapshot, removals, deleted_tags: Set.new, protected: nil)
-      protected ||= surviving_blobs(snapshot, removals, deleted_tags)
+    def detach(snapshot, removals, deleted_tags: Set.new, protected: nil, warnings: nil)
+      protected ||= surviving_blobs(snapshot, removals, deleted_tags, warnings: warnings)
       counts = {indexes: 0, revisions: 0, tags: 0}
       removals.each do |(repo, tag), digests|
         digests.each do |sha|

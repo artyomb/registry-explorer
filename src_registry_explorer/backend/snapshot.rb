@@ -40,10 +40,10 @@ module RegistryExplorer
       end.to_set
     end
 
-    def protected_blobs(discard_history: false, strict: true)
+    def protected_blobs(discard_history: false, strict: true, warnings: nil)
       raise UnsafeOperation, 'Registry metadata contains invalid or missing links; repair them before maintenance' if strict && !scan[:errors].empty?
       linked = scan[:repositories].values.reduce(Set.new) { |set, repo| set | repo[:linked] }
-      graph.protect(roots(discard_history: discard_history), linked, strict: strict)
+      graph.protect(roots(discard_history: discard_history), linked, strict: strict, warnings: warnings)
     end
 
     def tag_for_policy(repo, name, policy, attestations: true)

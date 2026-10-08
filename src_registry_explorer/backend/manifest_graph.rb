@@ -26,6 +26,8 @@ module RegistryExplorer
   class ManifestGraph
     INDEX_TYPES = %w[application/vnd.oci.image.index.v1+json application/vnd.docker.distribution.manifest.list.v2+json].freeze
     MANIFEST_TYPES = %w[application/vnd.oci.image.manifest.v1+json application/vnd.docker.distribution.manifest.v2+json application/vnd.oci.artifact.manifest.v1+json].freeze
+    ATTESTATION_TYPE = 'application/vnd.docker.attestation.manifest.v1+json'.freeze
+    IN_TOTO_TYPE = 'application/vnd.in-toto+json'.freeze
     attr_reader :inventory, :records, :referrers
 
     def initialize(storage, blobs, scan, stats)
@@ -55,6 +57,7 @@ module RegistryExplorer
         begin
           raise InvalidInput, 'Manifest graph exceeds the depth limit' if depth > 256
           json = @blobs.json(sha, inventory, @stats)
+          result[:json] = json
           type ||= json[:mediaType]
           type ||= 'application/vnd.docker.distribution.manifest.v2+json' if json[:config] && json[:layers]
           if (INDEX_TYPES + MANIFEST_TYPES).include?(json[:mediaType]) && type != json[:mediaType]
@@ -169,20 +172,103 @@ module RegistryExplorer
       result
     end
 
-    def protect(roots, linked_revisions, strict: true)
-      result = required(roots, strict: strict)
+    def protect(roots, linked_revisions, strict: true, warnings: nil)
+      state = {required: Set.new, visited: Set.new, visiting: Set.new, warnings: {}}
+      roots.each { |sha| protect_root(sha, state, strict) }
+      checked_referrers = Set.new
       loop do
-        artifacts = result.flat_map { |sha| @referrers.fetch(sha, Set.new).to_a }.to_set & linked_revisions
-        added = required(artifacts, strict: strict) - result
+        artifacts = state[:required].flat_map { |sha| @referrers.fetch(sha, Set.new).to_a }.to_set & linked_revisions
+        added = artifacts - checked_referrers
         break if added.empty?
-        result.merge(added)
+        checked_referrers.merge(added)
+        added.each { |sha| protect_root(sha, state, strict) }
       end
-      result
+      unless state[:warnings].empty?
+        warnings&.merge!(state[:warnings])
+        RegistryExplorer.log('Registry maintenance proceeding with incomplete attestation metadata',
+                             {attestation_warnings: state[:warnings].size, sample_problems: state[:warnings].each_value.take(10)}, level: :warn)
+      end
+      # Missing optional metadata cannot be checked for presence after the sweep.
+      state[:required].select { |sha| inventory.key?(sha) }.to_set
     end
 
     private
 
     private :load_record, :build_node, :read_metadata
+
+    def protect_root(sha, state, strict)
+      entry = node(sha)
+      if (INDEX_TYPES + MANIFEST_TYPES).include?(entry.node_type) && entry.get_problem_blobs.empty?
+        state[:required].merge(entry.get_included_blobs)
+      else
+        protect_entry({sha: sha, manifest: true}, sha, state, strict)
+      end
+    end
+
+    def protect_entry(edge, root, state, strict, optional: false)
+      sha = @storage.digest(edge[:sha])
+      return if edge[:external] && !inventory.key?(sha)
+      info = record(sha, edge[:type])
+      optional ||= edge[:manifest] && (edge[:attestation] || attestation_manifest?(info))
+      # The same digest may be optional here but required by a runnable image elsewhere.
+      key = [sha, !!optional, !!edge[:manifest]]
+      return if state[:visited].include?(key)
+      state[:required] << sha
+      cycle = state[:visiting].include?(key) || state[:visiting].size > 256
+      unsupported = edge[:manifest] && !(INDEX_TYPES + MANIFEST_TYPES).include?(info[:type])
+      if info[:problem] || unsupported || cycle
+        reason = info[:error] || (cycle ? 'Manifest graph contains a cycle or exceeds the depth limit' : 'Referenced blob is missing or unsupported')
+        raise UnsafeOperation, "Cannot safely traverse retained manifest #{root}: #{sha} (#{reason})" if strict && !optional
+        state[:warnings][sha] = {sha256: sha, retained_manifest: root, error: reason} if optional
+        return if cycle
+      end
+      state[:visiting] << key
+      begin
+        edges = info[:problem] ? (optional ? known_attestation_edges(info) : []) : info[:descriptors]
+        edges.each do |child|
+          metadata = optional && (child[:path].first == :config ||
+                                  (%i[layers blobs].include?(child[:path].first) && child[:type] == IN_TOTO_TYPE))
+          protect_entry(child, root, state, strict, optional: metadata)
+        end
+        state[:visited] << key
+      ensure
+        state[:visiting].delete(key)
+      end
+    end
+
+    def attestation_manifest?(info)
+      return false unless MANIFEST_TYPES.include?(info[:type]) && info[:json].is_a?(Hash)
+      json = info[:json]
+      return true if json[:artifactType] == ATTESTATION_TYPE
+      return false if json[:artifactType]
+      layers = json[:layers]
+      layers.is_a?(Array) && !layers.empty? && layers.all? { |layer| layer.is_a?(Hash) && layer[:mediaType] == IN_TOTO_TYPE }
+    end
+
+    def known_attestation_edges(info)
+      json = info[:json]
+      return [] unless json.is_a?(Hash)
+      %i[config layers blobs manifests subject].flat_map do |key|
+        values = json[key].is_a?(Array) ? json[key] : [json[key]].compact
+        values.each_with_index.filter_map do |desc, index|
+          next unless desc.is_a?(Hash) && desc[:digest].is_a?(String) && desc[:digest].match?(/\Asha256:[a-f0-9]{64}\z/)
+          edge = descriptor_edge(desc, key, index, json[key].is_a?(Array))
+          edge[:type] = nil unless edge[:type].is_a?(String)
+          edge
+        end
+      end
+    end
+
+    def descriptor_edge(desc, key, index, array)
+      annotations, platform = desc.values_at(:annotations, :platform)
+      attestation = key == :manifests && annotations.is_a?(Hash) && platform.is_a?(Hash) &&
+                    annotations[:'vnd.docker.reference.type'] == 'attestation-manifest' &&
+                    platform[:os] == 'unknown' && platform[:architecture] == 'unknown'
+      {sha: desc[:digest].delete_prefix('sha256:'), type: desc[:mediaType], size: desc[:size],
+       path: array ? [key, "[#{index}]"] : [key], layer_index: index,
+       manifest: %i[manifests subject].include?(key), attestation: attestation,
+       external: !!(desc[:urls].is_a?(Array) && !desc[:urls].empty? && desc[:mediaType].to_s.match?(/foreign|nondistributable/))}
+    end
 
     def descriptors(json, type)
       return [] if type.to_s.include?('in-toto') || type.to_s.include?('config')
@@ -209,9 +295,7 @@ module RegistryExplorer
           if key == :manifests && desc[:mediaType] && !(INDEX_TYPES + MANIFEST_TYPES).include?(desc[:mediaType])
             raise InvalidInput, 'Unsupported index child media type'
           end
-          {sha: desc[:digest].delete_prefix('sha256:'), type: desc[:mediaType], size: desc[:size],
-           path: values.size == 1 && !json[key].is_a?(Array) ? [key] : [key, "[#{index}]"],
-           layer_index: index, external: !!(desc[:urls].is_a?(Array) && !desc[:urls].empty? && desc[:mediaType].to_s.match?(/foreign|nondistributable/))}
+          descriptor_edge(desc, key, index, json[key].is_a?(Array))
         end
       end
     end

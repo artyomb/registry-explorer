@@ -75,6 +75,54 @@ RSpec.describe 'HTTP contracts' do
     expect(last_response.body).to eq('true')
   end
 
+  it 'previews and collects unused blobs with a visible warning for broken attestations' do
+    attested = attested_index(@root, runnable: @live)
+    tag(@root, 'app', 'main', attested[:index])
+    File.delete(@runtime.storage.blob_path(attested[:payload]))
+    unused = blob(@root, 'unused')
+    get '/garbage-collection-data?with_history=false', {}, {'HTTP_HOST' => 'localhost'}
+    expect(last_response.status).to eq(200)
+    expect(JSON.parse(last_response.body).fetch('unused_blobs')).to eq([unused])
+    request_json(:delete, '/perform-garbage-collection?with_history=false', {blobs: [unused, @live, attested[:attestation]]})
+    expect(last_response.status).to eq(200)
+    expect(last_response.body).to include('1 blobs', 'Warning: 1 missing or invalid attestation blobs')
+    expect(@runtime.refresh.problem_blobs).to include(attested[:payload])
+    expect(File).to exist(@runtime.storage.blob_path(@live))
+  end
+
+  it 'warns on tag deletion, history deletion and retention through the existing response format' do
+    attested = attested_index(@root, runnable: @live)
+    tag(@root, 'app', 'main', attested[:index])
+    File.delete(@runtime.storage.blob_path(attested[:payload]))
+    old = image(@root, created: '2020-01-01T00:00:00Z')
+    tag(@root, 'app', 'moving', @live, history: [old, attested[:index]])
+    tag(@root, 'other', 'main', @live)
+    requests = [
+      ['/delete-tag', {images_with_tags: ['other:main']}],
+      ['/delete-image', {path_tags_sha256: ["app:moving@sha256:#{attested[:index]}"]}],
+      ['/clean-up-tag', {images_with_tags: ['app:moving'], conditions: {at_least_to_retain_number: 1}}]
+    ]
+    requests.each do |path, data|
+      request_json(:delete, path, data)
+      expect(last_response.status).to eq(200), "#{path}: #{last_response.body}"
+      expect(last_response.body).to include('Warning: 1 missing or invalid attestation blobs')
+    end
+    expect(@runtime.refresh.tag('app', 'main')[:current_index_sha256]).to eq(attested[:index])
+    expect(File).to exist(File.join(@runtime.storage.revision_path('app', attested[:index]), 'link'))
+  end
+
+  it 'still returns a conflict for missing runnable data before collecting any blobs' do
+    attested = attested_index(@root, runnable: @live)
+    tag(@root, 'app', 'main', attested[:index])
+    File.delete(@runtime.storage.blob_path(attested[:payload]))
+    File.delete(@runtime.storage.blob_path(@live))
+    unused = blob(@root, 'unused')
+    request_json(:delete, '/perform-garbage-collection', {blobs: [unused]})
+    expect(last_response.status).to eq(409)
+    expect(last_response.body).to include(@live)
+    expect(File).to exist(@runtime.storage.blob_path(unused))
+  end
+
   it 'uses the built-in healthcheck without reading registry data' do
     expect(@runtime.manager).not_to receive(:refresh)
     get '/healthcheck', {}, {'HTTP_HOST' => 'localhost'}

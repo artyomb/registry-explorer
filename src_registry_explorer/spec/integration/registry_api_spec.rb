@@ -90,6 +90,71 @@ RSpec.describe 'Real registry mutation contracts', :registry_integration do
     expect(cleaner.send(:run_scheduled, Time.now.utc)).to be_nil
   end
 
+  it 'warns about broken attestations during real deletion and scheduled GC without losing runnable or shared history data' do
+    @repo = 'registry-explorer-integration/attestations'
+    type = 'application/vnd.oci.image.manifest.v1+json'
+    config_type = 'application/vnd.oci.image.config.v1+json'
+    tar = StringIO.new(''.b)
+    Gem::Package::TarWriter.new(tar) { |writer| writer.add_file_simple('attestation.txt', 0o644, 5) { |file| file.write('hello') } }
+    compressed = StringIO.new(''.b)
+    gzip = Zlib::GzipWriter.new(compressed)
+    gzip.write(tar.string)
+    gzip.close
+    layer = upload(compressed.string, 'application/vnd.oci.image.layer.v1.tar+gzip')
+    configuration = {created: '2020-01-01T00:00:00Z', architecture: 'amd64', os: 'linux', config: {},
+                     rootfs: {type: 'layers', diff_ids: ["sha256:#{Digest::SHA256.hexdigest(tar.string)}"]}}
+    config = upload(JSON.generate(configuration), config_type)
+    image_content = {schemaVersion: 2, mediaType: type, config: config, layers: [layer]}
+    runnable = put_manifest(image_content)
+    payload_bytes = JSON.generate({_type: 'https://in-toto.io/Statement/v1', predicateType: 'https://slsa.dev/provenance/v1',
+                                   subject: [{name: '_', digest: {sha256: runnable[:digest].delete_prefix('sha256:')}}], predicate: {}})
+    payload = upload(payload_bytes, 'application/vnd.in-toto+json')
+    compatibility = upload(JSON.generate({architecture: 'unknown', os: 'unknown', rootfs: {type: 'layers', diff_ids: []}}), config_type)
+    attestation = put_manifest({schemaVersion: 2, mediaType: type, config: compatibility, layers: [payload]})
+    index_content = {schemaVersion: 2, mediaType: 'application/vnd.oci.image.index.v1+json',
+                     manifests: [runnable.merge(platform: {os: 'linux', architecture: 'amd64'}),
+                                 attestation.merge(platform: {os: 'unknown', architecture: 'unknown'},
+                                                   annotations: {:'vnd.docker.reference.type' => 'attestation-manifest',
+                                                                 :'vnd.docker.reference.digest' => runnable[:digest]})]}
+    index = put_manifest(index_content, 'moving')
+    put_manifest(index_content, 'release')
+    current_config = upload(JSON.generate(configuration.merge(created: '2026-10-08T00:00:00Z')), config_type)
+    current = put_manifest(image_content.merge(config: current_config), 'moving')
+    disposable_config = upload(JSON.generate(configuration.merge(config: {Env: ['DISPOSABLE=true']})), config_type)
+    disposable = put_manifest(image_content.merge(config: disposable_config), 'delete-test')
+    orphan = upload('unreferenced attestation integration blob', 'application/octet-stream')
+    payload_path = @runtime.storage.blob_path(payload[:digest].delete_prefix('sha256:'))
+    begin
+      File.delete(payload_path)
+      deleted = @runtime.maintenance.delete_tags([[@repo, 'delete-test']], soft: false)
+      expect(deleted[:attestation_warnings]).to eq(1)
+      expect(@http.head("/v2/#{@repo}/manifests/#{disposable[:digest]}") { |r| r.headers['Accept'] = type }.status).to eq(404)
+      cleaner = RegistryExplorer::AutoCleanup.new(@runtime, RegistryExplorer::AutoCleanup.parse('{"time_utc":"00:00","keep_last":1}'))
+      FileUtils.rm_f("#{@runtime.storage.lock_path}.auto-cleanup.json")
+      result = cleaner.send(:run_scheduled, Time.now.utc)
+      expect(result[:attestation_warnings]).to eq(1)
+      expect(result[:blobs]).to be >= 1
+      expect(File).not_to exist(@runtime.storage.blob_path(orphan[:digest].delete_prefix('sha256:')))
+      expect(File).not_to exist(File.join(@runtime.storage.tag_path(@repo, 'moving'), 'index/sha256', index[:digest].delete_prefix('sha256:')))
+      expect(File).to exist(File.join(@runtime.storage.revision_path(@repo, index[:digest].delete_prefix('sha256:')), 'link'))
+      [['release', index], ['moving', current], [runnable[:digest], runnable], [attestation[:digest], attestation]].each do |reference, manifest|
+        response = @http.get("/v2/#{@repo}/manifests/#{reference}") { |r| r.headers['Accept'] = manifest[:mediaType] }
+        expect(response.status).to eq(200)
+        expect(Digest::SHA256.hexdigest(response.body)).to eq(manifest[:digest].delete_prefix('sha256:'))
+      end
+      [config, current_config, layer, compatibility].each do |desc|
+        response = @http.get("/v2/#{@repo}/blobs/#{desc[:digest]}")
+        expect(response.status).to eq(200)
+        expect(Digest::SHA256.hexdigest(response.body)).to eq(desc[:digest].delete_prefix('sha256:'))
+      end
+      expect(@runtime.refresh.problem_blobs).to eq(Set[payload[:digest].delete_prefix('sha256:')])
+      expect(cleaner.send(:run_scheduled, Time.now.utc)).to be_nil
+    ensure
+      FileUtils.mkdir_p(File.dirname(payload_path))
+      File.binwrite(payload_path, payload_bytes)
+    end
+  end
+
   def upload(bytes, type)
     sha = Digest::SHA256.hexdigest(bytes)
     response = @http.post("/v2/#{@repo}/blobs/uploads/")

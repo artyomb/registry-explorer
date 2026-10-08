@@ -100,21 +100,21 @@ class RegistryExplorerFront < Sinatra::Base
       raise RegistryExplorer::InvalidInput, 'Expected repository:tag@sha256:digest' if separator.empty? || colon.empty?
       [repo, tag, sha]
     end
-    CachesManager.runtime.maintenance.delete_images(items, soft: params[:soft] != 'false')
-    [200, "Deleted #{items.uniq.size} images"]
+    counts = CachesManager.runtime.maintenance.delete_images(items, soft: params[:soft] != 'false')
+    [200, maintenance_message("Deleted #{items.uniq.size} images", counts)]
   end
 
   delete '/delete-tag' do
     items = tag_selection(payload)
-    CachesManager.runtime.maintenance.delete_tags(items, soft: params[:soft] != 'false')
-    [200, "Deleting #{items.uniq.size} tags is successful. 0 exceptions raised"]
+    counts = CachesManager.runtime.maintenance.delete_tags(items, soft: params[:soft] != 'false')
+    [200, maintenance_message("Deleting #{items.uniq.size} tags is successful. 0 exceptions raised", counts)]
   end
 
   delete '/clean-up-tag' do
     data = payload
     items = tag_selection(data)
-    CachesManager.runtime.maintenance.clean_tags(items, data[:conditions])
-    [200, "Cleaning up #{items.uniq.size} tags is successful. 0 exceptions raised"]
+    counts = CachesManager.runtime.maintenance.clean_tags(items, data[:conditions])
+    [200, maintenance_message("Cleaning up #{items.uniq.size} tags is successful. 0 exceptions raised", counts)]
   end
 
   post '/tag-from-image' do

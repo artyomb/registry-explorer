@@ -26,6 +26,23 @@ module RegistryFixture
     {digest: "sha256:#{digest}", mediaType: type, size: 1}.merge(extra)
   end
 
+  def attested_index(root, runnable:, native: false)
+    type = 'application/vnd.oci.image.manifest.v1+json'
+    payload = blob(root, {_type: 'https://in-toto.io/Statement/v1', predicateType: 'https://slsa.dev/provenance/v1',
+                          subject: [{name: '_', digest: {sha256: runnable}}], predicate: {}})
+    config = blob(root, native ? {} : {os: 'unknown', architecture: 'unknown', rootfs: {type: 'layers', diff_ids: []}})
+    config_type = native ? 'application/vnd.oci.empty.v1+json' : 'application/vnd.oci.image.config.v1+json'
+    content = {schemaVersion: 2, mediaType: type, config: descriptor(config, config_type),
+               layers: [descriptor(payload, 'application/vnd.in-toto+json')]}
+    content.merge!(artifactType: 'application/vnd.docker.attestation.manifest.v1+json', subject: descriptor(runnable, type)) if native
+    attestation = blob(root, content)
+    annotations = {:'vnd.docker.reference.type' => 'attestation-manifest', :'vnd.docker.reference.digest' => "sha256:#{runnable}"}
+    index = blob(root, {schemaVersion: 2, mediaType: 'application/vnd.oci.image.index.v1+json',
+                        manifests: [descriptor(runnable, type, platform: {os: 'linux', architecture: 'amd64'}),
+                                    descriptor(attestation, type, annotations: annotations, platform: {os: 'unknown', architecture: 'unknown'})]})
+    {index: index, attestation: attestation, payload: payload, config: config, runnable: runnable}
+  end
+
   def link(path, digest)
     FileUtils.mkdir_p(File.dirname(path))
     File.write(path, "sha256:#{digest}")

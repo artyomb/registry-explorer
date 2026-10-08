@@ -83,7 +83,23 @@ referrers, including child manifests/configs/layers shared across repositories.
 Detaching A's old index must not remove B's current revision or reachable bytes.
 Display attestation preferences never weaken protection. Missing history/revision
 links do not remove a current root from protection. Incomplete or unsupported
-retained graphs block physical GC rather than risk deleting unknown dependencies.
+runnable graphs block maintenance rather than risk deleting unknown dependencies.
+
+Healthy retained roots reuse cached immutable reachability. Incomplete roots use
+contextual validation: clearly identified broken attestations are warning-only
+during tag/history deletion, retention and physical GC. Identification uses Docker's
+attestation index annotation together with unknown/unknown platform, the explicit Docker attestation
+artifact type, or legacy manifests whose nonempty layers are all in-toto JSON and
+which have no other artifact type. Unknown platform alone is insufficient.
+Attestation configs and in-toto payloads may be missing/invalid; ordinary layers and
+subject dependencies remain mandatory. Validation is contextual: a digest optional
+for an attestation is still mandatory when used by a runnable image. All existing
+reachable blobs stay protected, including readable dependencies of malformed
+attestations. Only existing protected blobs are checked after mutation. Health
+views still report attestation problems, and retagging remains strict. Maintenance
+results include an attestation_warnings count when nonzero; structured warning logs
+include up to ten problem digests, and existing HTTP success messages append a
+warning. No manifest bytes or digests are rewritten to hide corruption.
 
 Retention always keeps the current entry. A requested count includes that current
 entry, with any remaining slots filled by newest dated history. Entries within the
