@@ -51,9 +51,9 @@ class TimeMeasurer
     @mutex.synchronize do
       @times_dict[key] ||= { time_ranges: Set.new, one_simultaneous: one_simultaneous }
     end
-    start_time = Time.now
+    start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     result = yield
-    end_time = Time.now
+    end_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     @mutex.synchronize do
       @times_dict[key][:time_ranges].add({ start: start_time, end: end_time })
     end
@@ -65,6 +65,15 @@ class TimeMeasurer
       @times_dict.map do |key, value|
         [key, value[:time_ranges].to_a, value[:one_simultaneous]]
       end
+    end
+    if ENV['CACHE_DIAGNOSTICS'] != 'true' && ENV['RACK_ENV'] != 'test'
+      unless measurements.empty?
+        durations = measurements.to_h do |key, time_ranges, one_simultaneous|
+          ["#{key}_ms", (calculate_duration(time_ranges, one_simultaneous) * 1000).round(2)]
+        end
+        LOGGER.info('Registry page phases', durations) if defined?(LOGGER)
+      end
+      return
     end
     puts "Measurers in #{@order} set:"
     puts "-" * 80

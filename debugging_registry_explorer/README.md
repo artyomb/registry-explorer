@@ -1,0 +1,36 @@
+# Local debugging resources
+
+This directory contains the writable development registry and optional inspection
+samples. Data is git-ignored and outside the Docker build context. Image configs
+may contain private build metadata; keep them local rather than shipping them to
+production. Ordinary specs use their own fixtures.
+
+- `legacy_registry/`: a small filesystem registry sample, about 209 MiB, for
+  read-only scans and metadata inspection.
+- `extracted_layer/`: an extracted nginx template and its directory listing.
+  This is an inspection sample, not an application archive-reader cache.
+- `config_snapshots/`: two JSON image configs for comparing build metadata/history.
+
+`registry_data/` is the writable local development registry, copied from
+`../registry_example_backup/` without hard links. The root
+[docker-compose.yaml](../docker-compose.yaml) and shared IDE run both use this copy. Tag creation, deletion
+and GC are enabled, so its contents will change during manual testing. The default
+lock lives inside its v2 directory and is shared by Docker and the IDE.
+The original backup remains untouched and is not mounted into either service.
+`../temp/` is the DBG storage fallback, not the compose/IDE data source.
+
+Use [benchmarks](../src_registry_explorer/benchmarks/) for read-only refresh and
+synthetic scaling measurements, and [integration specs](../src_registry_explorer/spec/integration/)
+for destructive tests on separate disposable registry copies.
+
+For a manual read-only scan of the small sample, from the repository root:
+
+```sh
+cd src_registry_explorer
+CONSOLE_LEVEL=error bundle exec ruby benchmarks/refresh.rb \
+  ../debugging_registry_explorer/legacy_registry/docker/registry/v2 5
+```
+
+Never run destructive integration specs on an original backup. Make a disposable
+copy under `/tmp/registry-explorer-integration-...` first; see
+[Backend Operations](../src_registry_explorer/.knowledge/backend-operations.md).

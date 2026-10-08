@@ -1,53 +1,63 @@
 # Registry Explorer
 
-## Overview
+Registry Explorer is a Ruby/Sinatra web application for inspecting and maintaining
+container images stored in a Distribution filesystem registry. It reads repository
+metadata and blob files directly, and uses the registry HTTP API for retagging and
+hard manifest deletion.
 
-Registry Explorer is a web application designed to provide an intuitive and efficient interface for navigating and interacting with registry-based data. It allows users to inspect existing docker images structure, and analyze registry information with ease. The application is particularly useful for developers, system administrators, and analysts who need to inspect and manage registry data in an organized manner.
+## Capabilities
 
-Registry Explorer works seamlessly with the official [Docker Registry](https://hub.docker.com/_/registry) project, allowing users to interact with container image registries efficiently.
+- Browse nested repositories, tags, full image history and build metadata.
+- Inspect manifests, configs, layers, archive members and attestation views.
+- View unique-blob sizes, missing data and garbage-collection candidates.
+- Create tags from current or historical manifests without changing their digest.
+- Apply history retention and garbage collection with registry-wide protection for
+  current images, retained history, referrers and shared dependencies.
 
-## Features
-- **Detailed Entry View:** Access in-depth details about each registry entry, including tags and history.
-- **Real-time Data Updates:** Ensure registry information is always current with live updates.
-- **User-friendly Interface:** Simplifies navigation and enhances user experience with an interactive layout.
-- **Seamless Docker Registry Integration:** Works with the official Docker Registry to explore container images effortlessly.
-- **Secure and Efficient:** Designed with security best practices to ensure safe and reliable registry management.
+Read-only mode is the deployment default. During cleanup or garbage collection,
+administrators must prevent external pushes, uploads, writers and native registry
+GC. Explorer instances coordinate through a shared filesystem lock; that lock does
+not coordinate Distribution itself.
 
-[//]: # (## Getting Started)
+## Documentation
 
-[//]: # ()
-[//]: # (1. Clone the repository:)
+- [Service Guide](src_registry_explorer/README.md): entry points and tests.
+- [Architecture](src_registry_explorer/.knowledge/architecture.md): scanning,
+  snapshots, size calculations and maintenance safety.
+- [Backend Operations](src_registry_explorer/.knowledge/backend-operations.md):
+  configuration, deployment, validation and failure handling.
+- [Performance](src_registry_explorer/.knowledge/performance.md): measurements,
+  phase timings and benchmark instructions.
+- [Debugging Resources](debugging_registry_explorer/README.md): local development
+  data and optional inspection samples, outside the application Docker image.
 
-[//]: # (   ```sh)
+## Local Development
 
-[//]: # (   git clone https://github.com/yourusername/registry-explorer.git)
+The root [docker-compose.yaml](docker-compose.yaml) is the only local development
+configuration. It enables retagging, deletion and GC on a writable copy, never on
+the original backup. Before the first run, create that copy without hard links:
 
-[//]: # (   cd registry-explorer)
+```sh
+cp -a --reflink=auto registry_example_backup debugging_registry_explorer/registry_data
+docker compose up --build -d
+```
 
-[//]: # (   ```)
+Run the copy command only when `registry_data` does not exist; do not merge it into
+an existing development registry. The Registry API is at `http://127.0.0.1:5500`
+and the Docker explorer at `http://127.0.0.1:7003`.
 
-[//]: # (2. Install dependencies:)
+For IDE development, use `docker compose up -d registry`, then run the shared
+`config.ru` configuration at `http://127.0.0.1:7000`. It uses the same writable data.
+The compose definition under `docker/` is for CI image builds, not local startup.
 
-[//]: # (   ```sh)
+## Tests
 
-[//]: # (   bundle install)
+```sh
+cd src_registry_explorer
+bundle install
+bundle exec rake spec
+```
 
-[//]: # (   ```)
-
-[//]: # (3. Start the application:)
-
-[//]: # (   ```sh)
-
-[//]: # (   ruby src_registry_explorer/sinatra/sinatra_server.rb)
-
-[//]: # (   ```)
-[//]: # (4. Open your browser and navigate to **[http://localhost:4567]&#40;http://localhost:4567&#41;** to start using Registry Explorer.)
-
-## Contributing
-
-We welcome contributions from the community! If you have ideas for enhancements or bug fixes, feel free to open an issue or submit a pull request.
-
-## License
-
-This project is licensed under the **MIT License**. See the `LICENSE` file for details.
-
+Real-registry integration tests require a separate disposable copy of the data.
+See [Backend Operations](src_registry_explorer/.knowledge/backend-operations.md)
+before enabling these destructive tests.

@@ -9,10 +9,14 @@ services:
       cache_to:
         - type=gha,scope=src_registry_explorer,mode=max
     volumes:
-    - "/var/run/docker.sock:/var/run/docker.sock:rw"
+      - "${REGISTRY_DATA_DIR:-/var/lib/registry}:/var/lib/registry"
     ports:
       - 7000:7000
     environment:
-      OTEL_LOG_LEVEL: debug
-      OTEL_TRACES_EXPORTER: console,otlp
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel.next/
+      READ_ONLY_MODE: "${READ_ONLY_MODE:-true}"
+      REGISTRY_HOST: "${REGISTRY_API_URL:-http://registry:5000}"
+      PERFORMANCE: "true"
+      CONSOLE_LEVEL: info
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_LOGS_EXPORTER: otlp
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_EXPORTER_OTLP_ENDPOINT:-}"

@@ -1,0 +1,116 @@
+# Backend architecture
+
+See [backend-operations.md](backend-operations.md) for deployment and maintenance,
+and [performance.md](performance.md) for measurements and diagnostics.
+
+## Boundaries
+
+- FilesystemRegistry owns discovery, validated paths/digests, live current links,
+  revision existence, blob stats and inter-process flock. It prunes only _uploads,
+  _manifests and _layers; nested repositories remain discoverable.
+- BlobStore caches immutable parsed JSON by SHA-256 and file fingerprint (device,
+  inode, size, mtime, ctime). Missing/replaced data invalidates reuse. JSON reads
+  use the measured size plus one byte, capped at 32 MiB; content hashes are verified.
+  Binary layers are not parsed as JSON.
+- ManifestGraph follows typed OCI/Docker descriptors, not arbitrary nested digest
+  keys. Immutable source records are shared across distinct attestation views.
+  Raw provenance JSON is preserved; subject/referrer relationships are explicit.
+  Traversal is bounded to 256 levels with cycle detection. Parent-specific layer
+  command/date lives on a presentation copy, not a shared node.
+- Snapshot contains frozen catalog data, both views, full historical build metadata,
+  subtree sizes and a reverse index of referring images. Root sizes use actual
+  digest sets, never a repository-path-only cache.
+- SnapshotManager runs a lazy, fork-aware background worker. Requests coalesce before
+  a scan begins; a fresh request arriving later gets another scan. Publication occurs
+  under the read lock before a writer can invalidate it. Failed refreshes retain the
+  last valid snapshot, while fresh callers receive the error.
+- RequestContext isolates session/view choices by fiber and pins one generation per
+  request. Template view overrides change a copy, not the saved cookie or another
+  request. Template helpers delegate storage and maintenance work to the backend.
+- MaintenanceService validates a complete batch under an exclusive storage lock.
+  Registry-wide retained reachability is computed before mutation. Browser GC lists
+  are only requested subsets and are rechecked against fresh disk state. Protected
+  blob presence is checked after successful sweeps. Failures invalidate cache state
+  and report completed physical removals/API deletions, not fabricated success.
+- RegistryClient uses persistent Faraday connections and bounded timeouts, with
+  safe-method retries only. Retagging uses original bytes. Hard digest deletion is
+  rejected when another retained tag/parent needs that digest.
+- ArchiveReader streams Minitar headers/member reads, with bounded listings,
+  16 MiB previews and a 16-entry fingerprinted listing cache. It does not extract
+  whole layers or follow archive links. Duplicate members use the final entry.
+
+## Freshness and safety
+
+Normal browsing freshly reads catalog/current links and checks historical revision
+link/folder existence, while using cached blob stats. Registry health, revision,
+blob-data and GC requests perform full fresh scans that additionally inventory blob
+files and validate revision-link contents. The built-in `/healthcheck` does not
+scan registry data. Changed signatures rebuild derived views using reusable
+JSON. Unchanged signatures share graph/views without reparsing. Required fresh GETs
+are not replaced with background-only or TTL-only results.
+
+Historical build metadata is collected for every linked version. Presentation
+ordering is current first, then dated history newest first, then problem entries.
+The two attestation views have separate filtering and sizes but share immutable
+source records. Refresh diagnostics can request a second full scan explicitly.
+
+## Size calculations
+
+Blob sizes come from filesystem stats, not compressed-layer extraction or registry
+API downloads. Each image or repository scope collects its reachable SHA-256
+digests, then sums each existing blob's size once. Shared layers count once within
+that scope. Root and subtree totals use unions of digest sets, so summing individual
+tag sizes is not the same as measuring their combined storage footprint.
+
+History and attestation options determine the displayed digest set. Full scans
+refresh blob stats; normal browsing reuses that inventory until a full refresh.
+Parsed JSON and derived views are reused only while their validation signatures
+match the observed registry state.
+
+## Maintenance rules
+
+Administrators must ensure no registry push, upload, other filesystem writer or
+native GC is in progress during explorer maintenance. The explorer lock cannot
+enforce this operating requirement against Distribution.
+All explorer instances must share the same underlying lock file.
+
+Protection includes all current roots, retained linked history and linked OCI
+referrers, including child manifests/configs/layers shared across repositories.
+Detaching A's old index must not remove B's current revision or reachable bytes.
+Display attestation preferences never weaken protection. Missing history/revision
+links do not remove a current root from protection. Incomplete or unsupported
+retained graphs block physical GC rather than risk deleting unknown dependencies.
+
+Retention always keeps the current entry. A requested count includes that current
+entry, with any remaining slots filled by newest dated history. Entries within the
+date window are also kept, and undated history is retained conservatively. GC query
+`with_history=false` preserves linked history; `with_history=true` permits its
+removal while still protecting all current images and linked referrers. Display
+session settings do not determine GC policy. An empty candidate list is a no-op,
+not permission to delete all eligible blobs.
+
+Retagging accepts a digest belonging to the source tag's current or linked history
+and sends the original manifest bytes and content type through the registry API.
+Hard digest deletion is repository-wide, so retained owners and parent manifests
+are checked before the API call. Maintenance removes eligible metadata first,
+then unreachable blobs, and verifies protected blob presence after the sweep.
+
+## Runtime
+
+stack-service-base 0.0.109 owns logging, OTEL, Rack integration and the cheap built-in
+healthcheck. PERFORMANCE defaults true, disabling method TracePoint/debugger work.
+Only coarse registry phases have custom spans; aggregate counters have no tag/digest
+metric labels. Request trace context is propagated to refresh tickets. Export is
+optional and OTLP-only, with default 1000 ms trace/log export budgets. Business logic
+uses otl_span, never a gated otl_current_span block.
+
+The production image uses Ruby 3.4.11 and Bundler 4.0.22. Gemfile requires Ruby >=3.3,
+and Gemfile.lock pins dependencies. Registry storage uses Distribution's filesystem
+layout. Parsed records and snapshots live in process memory; no database or external
+cache service is required. Memory usage grows with registry metadata and history.
+
+Local development uses the single root docker-compose.yaml and a writable copy at
+debugging_registry_explorer/registry_data. The shared IDE run uses that same copy
+and API; both explorers share the default lock inside its v2 directory. This local
+configuration explicitly enables mutations on the copy, never on the original
+backup. Other deployments default to read-only mode unless explicitly configured.

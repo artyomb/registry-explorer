@@ -1,4 +1,10 @@
+ENV['PERFORMANCE'] ||= 'true'
+ENV['CONSOLE_LEVEL'] ||= 'info'
+ENV['CONSOLE_OUTPUT'] ||= 'JSON'
+ENV['OTEL_TRACES_EXPORTER'] ||= 'otlp'
+ENV['OTEL_LOGS_EXPORTER'] ||= 'otlp'
+ENV['OTEL_LOG_LEVEL'] ||= 'warn'
+ENV['OTEL_BSP_EXPORT_TIMEOUT'] ||= '1000'
+ENV['OTEL_BLRP_EXPORT_TIMEOUT'] ||= '1000'
+ENV['STACK_SERVICE_NAME'] ||= 'registry-explorer'
 $stdout.sync = true
-ENV['OTEL_TRACES_EXPORTER'] ||= ''
-
-LOGGER.warn 'TELEGRAM TOKEN, CHAT_ID not set' unless ENV['TELEGRAM_BOT_TOKEN'] && ENV['TELEGRAM_CHAT_ID']

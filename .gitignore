@@ -1,1 +1,7 @@
 /dev/
+/registry_example_backup/
+/temp/
+/debugging_registry_explorer/legacy_registry/
+/debugging_registry_explorer/extracted_layer/
+/debugging_registry_explorer/config_snapshots/
+/debugging_registry_explorer/registry_data/

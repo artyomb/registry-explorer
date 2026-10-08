@@ -1,0 +1,698 @@
+{
+  "ruby": "ruby 3.3.1 (2024-04-23 revision c56cd86388) [x86_64-linux]",
+  "cold": {
+    "ms": 1153.2,
+    "allocations": 1099343,
+    "phases": {
+      "json_parsed": 2887,
+      "json_reused": 0,
+      "full_scan": true,
+      "metadata_scan_ms": 155.5,
+      "blob_inventory_ms": 199.65,
+      "repositories": 27,
+      "tags": 83,
+      "stored_blobs": 4463,
+      "graph_load_ms": 424.51,
+      "snapshot_reused": false,
+      "build_views_ms": 329.76,
+      "refresh_total_ms": 1150.43
+    }
+  },
+  "full": {
+    "p50_ms": 272.89,
+    "p95_ms": 353,
+    "samples": [
+      {
+        "ms": 304.9,
+        "allocations": 230607,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 140.78,
+          "blob_inventory_ms": 133.21,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 302.69
+        }
+      },
+      {
+        "ms": 289.17,
+        "allocations": 230598,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 133.59,
+          "blob_inventory_ms": 118.86,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 286.94
+        }
+      },
+      {
+        "ms": 278.54,
+        "allocations": 230597,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 132.26,
+          "blob_inventory_ms": 116.87,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 276.31
+        }
+      },
+      {
+        "ms": 278.02,
+        "allocations": 230598,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 130.45,
+          "blob_inventory_ms": 115.78,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 275.8
+        }
+      },
+      {
+        "ms": 357.42,
+        "allocations": 230619,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 130,
+          "blob_inventory_ms": 172.56,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 355.11
+        }
+      },
+      {
+        "ms": 353,
+        "allocations": 230627,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 206.21,
+          "blob_inventory_ms": 117.32,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 350.66
+        }
+      },
+      {
+        "ms": 270.2,
+        "allocations": 230595,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 127.36,
+          "blob_inventory_ms": 112.98,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 267.94
+        }
+      },
+      {
+        "ms": 319.25,
+        "allocations": 231641,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 129.57,
+          "blob_inventory_ms": 160.66,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 316.97
+        }
+      },
+      {
+        "ms": 271.03,
+        "allocations": 230595,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 129.98,
+          "blob_inventory_ms": 111.87,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 268.72
+        }
+      },
+      {
+        "ms": 264.28,
+        "allocations": 230592,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 125.56,
+          "blob_inventory_ms": 109.87,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 261.89
+        }
+      },
+      {
+        "ms": 278.46,
+        "allocations": 230599,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 123.62,
+          "blob_inventory_ms": 127.24,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 276.2
+        }
+      },
+      {
+        "ms": 272.89,
+        "allocations": 230598,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 132.55,
+          "blob_inventory_ms": 112.68,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 270.67
+        }
+      },
+      {
+        "ms": 266.25,
+        "allocations": 230593,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 124.61,
+          "blob_inventory_ms": 112.9,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 264.04
+        }
+      },
+      {
+        "ms": 270.22,
+        "allocations": 230598,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 125.21,
+          "blob_inventory_ms": 117.8,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 267.96
+        }
+      },
+      {
+        "ms": 265.43,
+        "allocations": 230593,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 130.62,
+          "blob_inventory_ms": 107.37,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 263.16
+        }
+      },
+      {
+        "ms": 305.35,
+        "allocations": 235212,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 150.97,
+          "blob_inventory_ms": 127.67,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 303.08
+        }
+      },
+      {
+        "ms": 270.52,
+        "allocations": 230596,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 130.11,
+          "blob_inventory_ms": 112.32,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 268.32
+        }
+      },
+      {
+        "ms": 265.9,
+        "allocations": 230594,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 122.92,
+          "blob_inventory_ms": 113.58,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 263.63
+        }
+      },
+      {
+        "ms": 278.7,
+        "allocations": 230598,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 130.02,
+          "blob_inventory_ms": 118.52,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 276.46
+        }
+      },
+      {
+        "ms": 268.9,
+        "allocations": 230596,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": true,
+          "metadata_scan_ms": 126.42,
+          "blob_inventory_ms": 113.77,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 266.68
+        }
+      }
+    ]
+  },
+  "browse": {
+    "p50_ms": 43.98,
+    "p95_ms": 48.26,
+    "samples": [
+      {
+        "ms": 46.08,
+        "allocations": 38273,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 40.89,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.06,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 43.88
+        }
+      },
+      {
+        "ms": 45.65,
+        "allocations": 38266,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 40.56,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.03,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 43.45
+        }
+      },
+      {
+        "ms": 43.98,
+        "allocations": 38264,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 38.59,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.03,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 41.78
+        }
+      },
+      {
+        "ms": 43.68,
+        "allocations": 38264,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 38.73,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.03,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 41.49
+        }
+      },
+      {
+        "ms": 42.77,
+        "allocations": 38263,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 37.5,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.03,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 40.59
+        }
+      },
+      {
+        "ms": 42.75,
+        "allocations": 38264,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 37.72,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.03,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 40.56
+        }
+      },
+      {
+        "ms": 43.63,
+        "allocations": 38264,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 38.5,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.03,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 41.43
+        }
+      },
+      {
+        "ms": 43.15,
+        "allocations": 38264,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 38.01,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.04,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 40.94
+        }
+      },
+      {
+        "ms": 47.13,
+        "allocations": 38266,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 41.98,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.03,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 44.89
+        }
+      },
+      {
+        "ms": 44.37,
+        "allocations": 38264,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 39.25,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.04,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 42.14
+        }
+      },
+      {
+        "ms": 43,
+        "allocations": 38264,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 38.07,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.03,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 40.81
+        }
+      },
+      {
+        "ms": 42.61,
+        "allocations": 38263,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 37.68,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.03,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 40.43
+        }
+      },
+      {
+        "ms": 42.59,
+        "allocations": 38263,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 37.42,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.07,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 40.41
+        }
+      },
+      {
+        "ms": 43.69,
+        "allocations": 38264,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 38.68,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.04,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 41.5
+        }
+      },
+      {
+        "ms": 44.73,
+        "allocations": 38264,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 39.73,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.03,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 42.54
+        }
+      },
+      {
+        "ms": 49.26,
+        "allocations": 38264,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 44.12,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.04,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 47.06
+        }
+      },
+      {
+        "ms": 45.02,
+        "allocations": 38264,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 40.04,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.03,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 42.84
+        }
+      },
+      {
+        "ms": 44.17,
+        "allocations": 38264,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 39.21,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.03,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 41.99
+        }
+      },
+      {
+        "ms": 48.26,
+        "allocations": 38265,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 43.16,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.05,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 46.08
+        }
+      },
+      {
+        "ms": 44.89,
+        "allocations": 38264,
+        "phases": {
+          "json_parsed": 0,
+          "json_reused": 0,
+          "full_scan": false,
+          "metadata_scan_ms": 39.86,
+          "blob_inventory_reused": true,
+          "blob_inventory_ms": 0.03,
+          "repositories": 27,
+          "tags": 83,
+          "stored_blobs": 4463,
+          "snapshot_reused": true,
+          "refresh_total_ms": 42.71
+        }
+      }
+    ]
+  },
+  "repositories": 27,
+  "required_with_attestations": 4287,
+  "required_without_attestations": 3379,
+  "problems": 0,
+  "rss": "VmRSS:\t  139428 kB"
+}
