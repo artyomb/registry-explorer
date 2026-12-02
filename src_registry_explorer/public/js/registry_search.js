@@ -9,8 +9,14 @@
             this.searchTags = document.getElementById('searchTags');
             this.viewMode = 'tree';
             this.frame = null;
-            this.entries = Array.from(table.querySelectorAll('tr.tree-node'), row => ({
+            this.sortKey = 'name';
+            this.sortDirection = 1;
+            this.collator = new Intl.Collator('en', {numeric: true, sensitivity: 'base'});
+            this.entries = Array.from(table.querySelectorAll('tr.tree-node'), (row, order) => ({
                 row,
+                order,
+                children: [],
+                sortValues: this.readSortValues(row),
                 level: Number(row.dataset.level),
                 image: row.dataset.imageName,
                 tag: row.dataset.tagName,
@@ -24,6 +30,39 @@
                 expanded: false
             }));
             this.byRow = new Map();
+            this.reindex();
+            this.roots = [];
+            for (const entry of this.entries) {
+                const parent = this.entries[entry.parent];
+                (parent ? parent.children : this.roots).push(entry);
+            }
+            this.displayEntries = this.entries;
+            this.tags = this.entries.filter(entry => entry.tag.length > 0);
+            this.headers = Array.from(table.closest('table').querySelectorAll('button[data-sort]'));
+            this.headers.forEach(button => button.addEventListener('click', () => this.sortBy(button.dataset.sort)));
+            this.input.addEventListener('input', () => this.scheduleSearch());
+            table.addEventListener('click', event => this.onRowClick(event));
+            document.querySelectorAll('.switch-btn').forEach(button => {
+                button.addEventListener('click', () => {
+                    this.viewMode = button.id === 'treeViewButton' ? 'tree' : 'table';
+                    document.getElementById('treeViewButton').classList.toggle('uk-button-primary', this.viewMode === 'tree');
+                    document.getElementById('tableViewButton').classList.toggle('uk-button-primary', this.viewMode === 'table');
+                    this.orderRows();
+                    this.search();
+                });
+            });
+            this.search();
+        }
+
+        readSortValues(row) {
+            const number = value => value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
+            const created = Date.parse(row.dataset.sortCreatedAt);
+            return {version: row.dataset.sortVersion || null,
+                    images: number(row.dataset.sortImages), imageSize: number(row.dataset.sortImageSize),
+                    diskUsage: number(row.dataset.sortDiskUsage), created: Number.isFinite(created) ? created : null};
+        }
+
+        reindex() {
             const stack = [];
             this.entries.forEach((entry, index) => {
                 while (stack.length && this.entries[stack[stack.length - 1]].level >= entry.level) {
@@ -34,18 +73,55 @@
                 this.byRow.set(entry.row, index);
                 stack.push(index);
             });
-            this.tags = this.entries.filter(entry => entry.tag.length > 0);
-            this.input.addEventListener('input', () => this.scheduleSearch());
-            table.addEventListener('click', event => this.onRowClick(event));
-            document.querySelectorAll('.switch-btn').forEach(button => {
-                button.addEventListener('click', () => {
-                    this.viewMode = button.id === 'treeViewButton' ? 'tree' : 'table';
-                    document.getElementById('treeViewButton').classList.toggle('uk-button-primary', this.viewMode === 'tree');
-                    document.getElementById('tableViewButton').classList.toggle('uk-button-primary', this.viewMode === 'table');
-                    this.search();
-                });
+        }
+
+        compare(first, second, tree) {
+            if (tree && !!first.tag !== !!second.tag) return first.tag ? -1 : 1;
+            // Original positions retain the existing default name order exactly.
+            if (this.sortKey === 'name') return (first.order - second.order) * this.sortDirection;
+            const a = first.sortValues[this.sortKey];
+            const b = second.sortValues[this.sortKey];
+            if (a === null || b === null) return a === b ? first.order - second.order : a === null ? 1 : -1;
+            const compared = this.sortKey === 'version' ? this.collator.compare(a, b) : a - b;
+            return compared * this.sortDirection || first.order - second.order;
+        }
+
+        sortBy(key) {
+            if (!this.headers.some(button => button.dataset.sort === key)) return;
+            if (this.frame !== null) this.search();
+            this.sortDirection = key === this.sortKey ? -this.sortDirection : 1;
+            this.sortKey = key;
+            const pending = this.roots.slice().sort((a, b) => this.compare(a, b, true)).reverse();
+            this.entries = [];
+            while (pending.length) {
+                const entry = pending.pop();
+                this.entries.push(entry);
+                if (!entry.children.length) continue;
+                const children = entry.children.slice().sort((a, b) => this.compare(a, b, true));
+                for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]);
+            }
+            this.reindex();
+            this.orderRows();
+            this.headers.forEach(button => {
+                const header = button.closest('th');
+                if (button.dataset.sort === key) header.setAttribute('aria-sort', this.sortDirection === 1 ? 'ascending' : 'descending');
+                else header.removeAttribute('aria-sort');
             });
-            this.search();
+            this.render();
+        }
+
+        orderRows() {
+            this.displayEntries = this.entries;
+            if (this.viewMode === 'table') {
+                const tags = this.tags.slice().sort((a, b) => this.compare(a, b, false));
+                let index = 0;
+                this.displayEntries = this.entries.map(entry => entry.tag ? tags[index++] : entry);
+            }
+            let next = this.table.firstElementChild;
+            for (const entry of this.displayEntries) {
+                if (entry.row === next) next = next.nextElementSibling;
+                else this.table.insertBefore(entry.row, next);
+            }
         }
 
         filter() {
@@ -99,7 +175,7 @@
 
         render() {
             let visible = 0;
-            for (const entry of this.entries) {
+            for (const entry of this.displayEntries) {
                 if (entry.hidden === entry.visible) {
                     entry.row.classList.toggle('hidden', !entry.visible);
                     entry.hidden = !entry.visible;

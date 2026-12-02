@@ -95,7 +95,12 @@ fixture URL; `SEARCH_SCREENSHOTS` overrides `/tmp/registry-explorer-search`.
 `--benchmark-only` skips behavioral assertions and prints filter-to-render timings.
 The suite covers both views, all scope combinations, ancestor/subtree expansion,
 last-row expansion, stripes, case sensitivity, coalesced input, bounded DOM writes
-and filtered deletion/confirmation. Deletion HTTP calls are intercepted; no real
+and filtered deletion/confirmation. It also checks all six sort columns in both
+directions and views, numeric/number-aware/date ordering, missing values, keyboard
+activation, preserved expansion and filtering after reorder. Sorting costs
+O(n log n) only on header/view changes; ordinary search retains its linear passes.
+The fixture includes varied versions, byte sizes, dates with timezone offsets and
+missing metadata. Deletion HTTP calls are intercepted; no real
 registry data is used. Desktop/mobile screenshots are saved outside the project.
 The fixture's temporary registry is removed when its server exits. Node/Playwright
 are optional development tools, not application or production-image dependencies.

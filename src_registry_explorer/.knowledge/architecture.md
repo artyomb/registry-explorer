@@ -82,6 +82,25 @@ selection are captured before confirmation, and blank searches remain blocked.
 Whole-registry retention still targets all tags, not only the search results.
 Search performs no registry writes or extra HTTP refreshes.
 
+All six main-page headers are native sort buttons, with a direction indicator and
+`aria-sort` on the active column. Initial ordering is the existing name order;
+clicking the same header reverses direction, and switching columns starts ascending.
+The chosen ordering survives view changes but resets on page reload. Counts/bytes
+and original creation timestamps are supplied as raw row attributes and parsed
+once; human-readable size/date strings are not used as sort keys. Versions use
+number-aware text ordering. Missing values stay last in both directions; equal
+values retain their original name order. A tag without a version never inherits
+the preceding tag's version label.
+
+Tree ordering sorts sibling branches and tags within each parent, retaining the
+existing tag-before-subrepository grouping and contiguous subtrees. Cached parent
+indexes/subtree ends are rebuilt after ordering. List ordering sorts all tag rows
+globally using a separate display sequence; the canonical tree hierarchy remains
+intact. Restoring tree view restores that sequence before filtering. Header clicks
+preserve current row visibility/expansion and the filter; striping follows display
+order. Existing DOM nodes are moved only where needed, without rebuilding rows,
+changing their links or selecting additional tags for deletion.
+
 ## Size calculations
 
 Blob sizes come from filesystem stats, not compressed-layer extraction or registry

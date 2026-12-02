@@ -61,6 +61,25 @@ RSpec.describe 'HTTP contracts' do
     expect(last_response.body).to include('class RegistrySearch')
   end
 
+  it 'provides raw column values for sorting and does not reuse a preceding tag version' do
+    layer = blob(@root, 'x' * 8192)
+    config = blob(@root, {created: '2025-02-01T10:00:00+02:00', os: 'linux', architecture: 'amd64',
+                          config: {Labels: {'org.opencontainers.image.version' => 'v1.10'}}})
+    versioned = blob(@root, {schemaVersion: 2, mediaType: 'application/vnd.oci.image.manifest.v1+json',
+                             config: descriptor(config, 'application/vnd.oci.image.config.v1+json'),
+                             layers: [descriptor(layer, 'application/vnd.oci.image.layer.v1.tar')]})
+    tag(@root, 'app', 'a-versioned', versioned, history: [@live])
+    tag(@root, 'app', 'z-unversioned', @live)
+    get '/', {}, {'HTTP_HOST' => 'localhost'}
+    expect(last_response.status).to eq(200)
+    size = [versioned, config, layer].sum { |sha| File.size(@runtime.storage.blob_path(sha)) }
+    expect(last_response.body).to include("data-sort-image-size=\"#{size}\"", 'data-sort-images="2"',
+                                        'data-sort-created-at="2025-02-01T10:00:00+02:00"', 'data-sort-version=""')
+    expect(last_response.body.scan('data-sort-version="v1.10"').size).to eq(1)
+    expect(last_response.body.scan('class="registry-sort"').size).to eq(6)
+    expect(last_response.body).to include('aria-sort="ascending"')
+  end
+
   it 'returns the candidate list already requested by the existing GC page' do
     unused = blob(@root, 'unused')
     get '/garbage-collection-data?with_history=false', {}, {'HTTP_HOST' => 'localhost'}

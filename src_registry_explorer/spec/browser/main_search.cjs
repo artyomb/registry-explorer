@@ -63,6 +63,63 @@ async function benchmark(page) {
     console.log(JSON.stringify({benchmark: 'main-search', samples}));
 }
 
+async function sort(page, key, direction) {
+    const button = page.locator(`button[data-sort="${key}"]`);
+    const header = button.locator('..');
+    if (await header.getAttribute('aria-sort') !== direction) await button.click();
+    if (await header.getAttribute('aria-sort') !== direction) await button.click();
+    assert.equal(await header.getAttribute('aria-sort'), direction);
+    assert.equal(await page.locator('th[aria-sort]').count(), 1);
+    await settled(page);
+}
+
+async function assertSorted(page, key, direction) {
+    const result = await page.evaluate(({key, direction}) => {
+        const rows = [...document.querySelectorAll('#registryTree tr')];
+        const tree = document.getElementById('treeViewButton').classList.contains('uk-button-primary');
+        const collator = new Intl.Collator('en', {numeric: true, sensitivity: 'base'});
+        const groups = new Map();
+        const stack = [];
+        let nested = true;
+        let striped = true;
+        let visible = 0;
+        for (const row of rows) {
+            const level = Number(row.dataset.level);
+            if (tree) {
+                while (stack.length && Number(stack.at(-1).dataset.level) >= level) stack.pop();
+                if (row.dataset.parentId !== (stack.at(-1)?.id || '')) nested = false;
+                if (!row.dataset.tagName) stack.push(row);
+            }
+            if (!row.classList.contains('hidden')) {
+                if (!row.classList.contains(visible++ % 2 ? 'striped-odd' : 'striped-even')) striped = false;
+            }
+            if (!tree && !row.dataset.tagName) continue;
+            const group = tree ? `${row.dataset.parentId}:${!!row.dataset.tagName}` : 'tags';
+            if (!groups.has(group)) groups.set(group, []);
+            let value;
+            if (key === 'name') value = window.__initialRows.indexOf(row);
+            else if (key === 'created') value = Date.parse(row.dataset.sortCreatedAt);
+            else if (key === 'version') value = row.dataset.sortVersion || null;
+            else {
+                const raw = row.dataset[`sort${key[0].toUpperCase()}${key.slice(1)}`];
+                value = raw === undefined || raw === '' ? null : Number(raw);
+            }
+            if (typeof value === 'number' && !Number.isFinite(value)) value = null;
+            groups.get(group).push({value, order: window.__initialRows.indexOf(row)});
+        }
+        const sorted = [...groups.values()].every(group => {
+            const expected = group.slice().sort((a, b) => {
+                if (a.value === null || b.value === null) return a.value === b.value ? a.order - b.order : a.value === null ? 1 : -1;
+                const value = typeof a.value === 'string' ? collator.compare(a.value, b.value) : a.value - b.value;
+                return value * (direction === 'ascending' ? 1 : -1) || a.order - b.order;
+            });
+            return group.every((entry, i) => entry.order === expected[i].order);
+        });
+        return {sorted, nested, striped};
+    }, {key, direction});
+    assert.deepEqual(result, {sorted: true, nested: true, striped: true}, `${key} ${direction}`);
+}
+
 (async () => {
     const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || '/usr/bin/google-chrome',
                                           headless: true, args: ['--no-sandbox']});
@@ -76,9 +133,29 @@ async function benchmark(page) {
         assert.equal(await page.locator('tr[data-tag-name]:not([data-tag-name=""])').count(), 2040);
         assert.match(await page.locator('h1').textContent(), /Docker registry content/);
         assert.match(await page.locator('body').innerText(), /Images\s*:\s*6168/);
+        await page.evaluate(() => { window.__initialRows = [...document.querySelectorAll('#registryTree tr')]; });
         await benchmark(page);
         if (process.argv.includes('--benchmark-only')) return;
 
+        for (const tree of [true, false]) {
+            await page.locator(tree ? '#treeViewButton' : '#tableViewButton').click();
+            for (const key of ['name', 'version', 'images', 'imageSize', 'diskUsage', 'created']) {
+                for (const direction of ['ascending', 'descending']) {
+                    await sort(page, key, direction);
+                    await assertSorted(page, key, direction);
+                }
+            }
+        }
+        await sort(page, 'version', 'ascending');
+        const sortedVersions = await page.locator('#registryTree tr[data-sort-version]:not([data-sort-version=""])').evaluateAll(rows => rows.map(row => row.dataset.sortVersion));
+        assert.ok(sortedVersions.indexOf('v1.2') < sortedVersions.indexOf('v1.10'));
+        await page.locator('button[data-sort="version"]').focus();
+        await page.keyboard.press('Enter');
+        await assertSorted(page, 'version', 'descending');
+        await page.keyboard.press('Space');
+        await assertSorted(page, 'version', 'ascending');
+        await sort(page, 'name', 'ascending');
+        await page.locator('#treeViewButton').click();
         await assertFilter(page);
         for (const query of ['apps', 'team01', 'release', 'build-0021', '/apps/team01', 'RELEASE-CANDIDATE', 'nothing-matches', '']) {
             await search(page, query);
@@ -106,6 +183,11 @@ async function benchmark(page) {
         assert.equal(await page.locator('tr.tree-node:not(.hidden)').count(), 21);
         await page.locator('tr[id="apps/team00"] .hide-show-arrow').click();
         assert.equal(await page.locator('tr[data-parent-id="apps/team00"]:not(.hidden)').count(), 52);
+        const openRows = await page.locator('tr.tree-node:not(.hidden)').evaluateAll(rows => rows.map(row => row.id || `${row.dataset.imageName}:${row.dataset.tagName}`));
+        await sort(page, 'diskUsage', 'descending');
+        const stillOpenRows = await page.locator('tr.tree-node:not(.hidden)').evaluateAll(rows => rows.map(row => row.id || `${row.dataset.imageName}:${row.dataset.tagName}`));
+        assert.deepEqual(new Set(stillOpenRows), new Set(openRows));
+        await sort(page, 'name', 'ascending');
         await page.locator('tr[id="apps"] .hide-show-arrow').click();
         assert.equal(await page.locator('tr.tree-node:not(.hidden)').count(), 1);
         await page.locator('tr[id="apps"] .hide-show-arrow').click({modifiers: ['Control']});
@@ -161,6 +243,8 @@ async function benchmark(page) {
         });
         await page.locator('#searchImages').setChecked(false);
         await search(page, 'build-0021');
+        await sort(page, 'diskUsage', 'descending');
+        await assertFilter(page);
         await page.getByRole('button', {name: 'Delete filtered tags', exact: true}).click();
         await page.waitForFunction(() => window.registrySearch !== undefined);
         await settled(page);
@@ -216,6 +300,7 @@ async function benchmark(page) {
         await page.locator('#searchImages').setChecked(true);
         await page.locator('#searchTags').setChecked(true);
         await search(page, 'build-0021');
+        await sort(page, 'images', 'descending');
         await page.evaluate(() => UIkit.notification.closeAll());
         await page.waitForFunction(() => document.querySelectorAll('.uk-notification-message').length === 0);
         await page.screenshot({path: `${screenshotDir}/desktop.png`});
