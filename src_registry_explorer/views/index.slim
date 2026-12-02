@@ -31,222 +31,17 @@ ruby:
   #puts "Flattened tree size: #{flattened.size}"
   flattened, images, problem_blobs, required_in_registry_blobs = load_tree
 
+script defer=true src="/js/registry_search.js"
 javascript:
-    let viewMode = 'tree';
     let cleanUpDialog = null;
-    function updateRowStripes() {
-        const visibleRows = [...document.querySelectorAll('tbody tr.tree-node:not(.hidden)')];
-
-        visibleRows.forEach((row, index) => {
-            if (index % 2 === 0) {
-                row.classList.add('striped-even');
-                row.classList.remove('striped-odd');
-            } else {
-                row.classList.add('striped-odd');
-                row.classList.remove('striped-even');
-            }
-        });
-    }
-
-    function showAllChildrenLevelOne(currentNode) {
-        let childElem = currentNode.nextElementSibling;
-        let closestArrow = currentNode?.querySelector(".hide-show-arrow");
-        closestArrow?.classList.add("rotate-arrow");
-        closestArrow = childElem?.querySelector(".hide-show-arrow");
-        let levelDifference = parseInt(childElem.dataset.level) - parseInt(currentNode.dataset.level);
-        while (childElem && levelDifference > 0) {
-            if (levelDifference === 1) {
-              closestArrow?.classList.remove("rotate-arrow");
-              childElem.classList.remove('hidden');
-            }
-            childElem = childElem.nextElementSibling;
-            closestArrow = childElem?.querySelector(".hide-show-arrow");
-            levelDifference = parseInt(childElem.dataset.level) - parseInt(currentNode.dataset.level);
-        }
-        updateRowStripes();
-    }
-
-    function showAllChildren(currentNode) {
-        let childElem = currentNode.nextElementSibling;
-        let closestArrow = currentNode?.querySelector(".hide-show-arrow");
-        closestArrow?.classList.add("rotate-arrow");
-        closestArrow = childElem?.querySelector(".hide-show-arrow");
-        let levelDifference = parseInt(childElem.dataset.level) - parseInt(currentNode.dataset.level);
-        while (childElem && levelDifference > 0) {
-            closestArrow?.classList.add("rotate-arrow");
-            childElem.classList.remove('hidden');
-            childElem = childElem.nextElementSibling;
-            closestArrow = childElem?.querySelector(".hide-show-arrow");
-            levelDifference = parseInt(childElem.dataset.level) - parseInt(currentNode.dataset.level);
-        }
-        updateRowStripes();
-    }
-
-    function showAllParents(row) {
-        const imageNamePath = row.dataset.imageName.split("/");
-        console.log("accepted image path: " + imageNamePath);
-        const parentId = row.dataset.parentId;
-        if (parentId !== "") {
-            const parentRow = document.getElementById(parentId);
-            if (parentRow) {
-                parentRow.classList.remove('hidden');
-                showAllParents(parentRow);
-            }
-        }
-    }
-
-    function hideAllChildren(currentNode) {
-        let childElem = currentNode.nextElementSibling;
-        let closestArrow = currentNode?.querySelector(".hide-show-arrow");
-        while (childElem && parseInt(childElem.dataset.level) > parseInt(currentNode.dataset.level)) {
-          closestArrow?.classList.remove("rotate-arrow");
-          childElem.classList.add('hidden');
-          childElem = childElem.nextElementSibling;
-          closestArrow = childElem?.querySelector(".hide-show-arrow");
-        }
-        updateRowStripes();
-    }
-
-    function performSearch(event) {
-        const searchString = document.getElementById("imageSearch").value.toLowerCase();
-        document.querySelectorAll("tbody tr.tree-node").forEach(function (row) {
-            if (row.dataset.level === "0") {
-                row.classList.add("hidden");
-                hideAllChildren(row);
-            }
-        });
-        if (viewMode === 'tree') {
-            if (searchString.length === 0) {
-                showDefaultTreeView();
-            }else {
-                const rows = document.querySelectorAll("tbody tr.tree-node");
-                rows.forEach(function (row) {
-                    if (isRowAcceptedByFilter(row, searchString)) {
-                        row.classList.remove("hidden");
-                        showAllChildren(row);
-                        showAllParents(row);
-                    }
-                });
-            }
-        } else {
-            // debug
-            document.querySelectorAll("tbody tr.tree-node").forEach(function (row) {
-                if (row.classList.contains(".table-view") || row.querySelectorAll(".table-view").length > 0) {
-                    if (isRowAcceptedByFilter(row, searchString)) {
-                        row.classList.remove("hidden");
-                        showAllChildren(row);
-                    }
-                }
-            });
-        }
-        updateRowStripes();
-    }
-
-    function isRowAcceptedByFilter(row, searchString) {
-        const searchImages = document.getElementById("searchImages").checked;
-        const searchTags = document.getElementById("searchTags").checked;
-        const rowImage = row.dataset.imageName;
-        const rowTag = row.dataset.tagName;
-        if (searchImages && searchTags) {
-            return rowImage.includes(searchString) || rowTag.includes(searchString);
-        } else if (searchImages) {
-            return rowImage.includes(searchString);
-        } else if (searchTags) {
-            return rowTag.includes(searchString);
-        } else {
-            return false;
-        }
-    }
-
-    function showDefaultTreeView(){
-        document.querySelectorAll(".tree-node").forEach(function (treeNode) {
-            if (treeNode.dataset.level <= 0) {
-                treeNode.classList.remove("hidden");
-                treeNode.querySelector(".hide-show-arrow")?.classList.remove("rotate-arrow");
-            } else {
-                treeNode.classList.add("hidden");
-                treeNode.querySelector(".hide-show-arrow")?.classList.add("rotate-arrow");
-            }
-        });
-    }
-
-    document.addEventListener("DOMContentLoaded", function() {
-        updateRowStripes();
-
-        showDefaultTreeView();
-
-        document.querySelector('body').addEventListener('click', function(event) {
-            const row = event.target.closest('tr[data-href]');
-            if (row) window.location.href = row.dataset.href;
-            const currentNode = event.target.closest('.tree-node');
-            let closestArrow = currentNode?.querySelector(".hide-show-arrow");
-            if (currentNode) {
-                if (!closestArrow) return;
-                const branchExpanded = closestArrow.classList.contains("rotate-arrow");
-                if (branchExpanded) {
-                    if (event.ctrlKey) {
-                        showAllChildren(currentNode);
-                    } else { hideAllChildren(currentNode);}
-                } else {
-                    if (event.ctrlKey) {
-                        showAllChildren(currentNode);
-                    } else {
-                        showAllChildrenLevelOne(currentNode);
-                    }
-                }
-            }
-        });
-
-        document.getElementById('imageSearch').addEventListener('input', performSearch);
-
-        document.querySelectorAll('.switch-btn').forEach(btn => {
-            btn.addEventListener('click', function() {
-                const isActive = btn.classList.contains('uk-button-primary');
-                if (!isActive) {
-                    const btnText = btn.textContent;
-                    if (btnText === "Tree view") {
-                        document.querySelectorAll('.tree-node').forEach(elem =>{
-                            if (elem.dataset.level > 0) {
-                                elem.classList.add('hidden');
-                                elem.querySelector('.table-view')?.classList.add('hidden');
-                                elem.querySelector('.tree-view')?.classList.remove('hidden');
-                                elem.querySelector('.hide-show-arrow')?.classList.add('rotate-arrow');
-                            } else {
-                                elem.classList.remove('hidden');
-                                elem.querySelector('.hide-show-arrow')?.classList.remove('rotate-arrow'); }
-                            viewMode = "tree";
-                        });
-                    } else {
-                        document.querySelectorAll('.tree-node').forEach(elem => {
-                           elem.classList.remove('hidden');
-                        });
-                        document.querySelectorAll('.tree-view').forEach(elem => {
-                            elem.classList.add('hidden');
-                        });
-                        document.querySelectorAll('.table-view').forEach(elem => {
-                            elem.classList.remove('hidden');
-                        });
-                        viewMode = "table";
-                    }
-                    btn.classList.add('uk-button-primary');
-                    if (btn.nextElementSibling) btn.nextElementSibling.classList.remove('uk-button-primary');
-                    else btn.previousElementSibling.classList.remove('uk-button-primary');
-                }
-                performSearch(null)
-                updateRowStripes();
-            });
-        });
-        updateRowStripes();
-    });
-
     async function delete_filtered_tags(event) {
-        // UIkit.modal.alert("This feature is not yet implemented.");
-        // return;
-        const searchString = document.getElementById("imageSearch").value.toLowerCase();
+        const filter = registrySearch.filter();
+        const searchString = filter.query;
         if (!searchString || !(searchString.trim().length > 0)){
             UIkit.modal.alert('Please enter a search term before deleting tags.');
             return;
         }
+        const tagsForDeletion = registrySearch.filteredTags(filter);
         UIkit.modal.prompt('Are you sure you want to delete tags, chosen by filter? Type "confirm" to start the process').then(async function (prompted) {
             if (!prompted) {
                 UIkit.modal.alert('Deletion aborted.');
@@ -257,13 +52,6 @@ javascript:
                 return;
             }
             try {
-                const tagsForDeletion = [];
-                document.querySelectorAll("tbody tr.tree-node").forEach(function (row) {
-                    if (row.dataset.tagName.length > 0 && isRowAcceptedByFilter(row, searchString)) {
-                        const fullString = row.dataset.imageName + ":" + row.dataset.tagName;
-                        tagsForDeletion.push(fullString);
-                    }
-                });
                 if (tagsForDeletion.length > 0) {
                     const response = await fetch('/delete-tag?soft=true', {
                         method: 'DELETE',
@@ -376,9 +164,9 @@ javascript:
         }
     }
 / h1.uk-h1= "Docker registry content (#{images.map{|img| img[:tags].map{ |tag| tag[:index_Nodes].size }.sum}.sum} images in #{images.map{|img| img[:tags].size}.sum} tags, total size = #{represent_size(CachesManager.get_repo_size("REPOSITORY", required_in_registry_blobs))})"
-.uk-flex.uk-padding.uk-padding-remove-horizontal.uk-width-expand.uk-flex-between.align-items-center.uk-padding-remove-bottom
+.registry-header.uk-flex.uk-padding.uk-padding-remove-horizontal.uk-width-expand.uk-flex-between.align-items-center.uk-padding-remove-bottom
   h1.uk-h1.uk-margin-remove= "Docker registry content"
-  .uk-flex.uk-flex-middle.uk-flex-between.small-column-gap.uk-overflow-auto
+  .registry-summary.uk-flex.uk-flex-middle.uk-flex-between.small-column-gap.uk-overflow-auto
     .uk-label.label-paddings.unset-text-transform.align-content-center.custom-label-background
       span.icon-padding-right uk-icon="icon: tag"
       span.uk-text-bold Tags:
@@ -402,7 +190,7 @@ hr
     form.uk-search.uk-search-default onsubmit="performSearch(event); return false;"
       input.uk-search-input type="search" id="imageSearch" placeholder="Type image name" aria-label="Search"
       button.uk-search-icon-flip onclick="performSearch(event)" uk-search-icon=""
-    .uk-margin-left.uk-child-width-auto
+    .registry-search-options.uk-margin-left.uk-child-width-auto
       label
         input.uk-checkbox type="checkbox" id="searchImages" checked="checked" onchange="performSearch(event)"= " Search among images"
       label.uk-margin-left
@@ -426,7 +214,7 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
       th style="width: 10%; text-align: right" Image size
       th style="width: 10%; text-align: right" Disk usage
       th style="width: 10%" Created at
-  tbody
+  tbody#registryTree
     - flattened.each do |node|
       - warn_node_condition = node[:problem_blobs].size > 0 || (!node[:image].nil? && node[:image].size > 0 && node[:image][:problem_blobs].size > 0)
       - href_for_image_with_tags = (!node[:image][:tags].nil? && node[:image][:tags].size > 0) ? "#{node[:image][:name]}" : ""
@@ -456,7 +244,7 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
               span.warning-icon uk-tooltip="title: #{(tag[:problem_blobs].size == 0) ? 'Full size of tag' : "Some layers of tag not found:<br>" + tag[:problem_blobs].map{|s| s[0..25] + '...' }.join('<br>')}; delay: 500;"  uk-icon="icon: warning"
             span.tree-view style="padding-left: #{node[:level] + 1}em"
             span uk-icon="icon: tag" style="padding: 0.5rem"
-            span.table-view.hidden #{node[:image][:name][1..]}:
+            span.table-view #{node[:image][:name][1..]}:
             span #{tag[:name]}
           td.uk-text-right.cursor-pointer.uk-overflow-auto
             - latest_index_build_info = tag[:index_Nodes]&.select{ |nd| tag[:current_index_sha256] == nd[:node].sha256 }.first[:build_info]

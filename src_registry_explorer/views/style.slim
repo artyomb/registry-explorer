@@ -9,6 +9,26 @@ sass:
     cursor: pointer
   .hidden
     display: none
+  #registryTree:not(.registry-table-view) .table-view
+    display: none
+  #registryTree.registry-table-view .tree-view
+    display: none
+  .registry-header
+    flex-wrap: wrap
+    gap: 12px
+  .registry-summary
+    min-width: 0
+    max-width: 100%
+  .registry-search-options
+    display: flex
+    flex-wrap: wrap
+    gap: 8px 20px
+    label
+      display: inline-flex
+      align-items: center
+      gap: 4px
+      margin-left: 0 !important
+      white-space: nowrap
   .hide-show-arrow
     transform: rotate(0deg)
     //transition: transform 0.3s ease-in-out

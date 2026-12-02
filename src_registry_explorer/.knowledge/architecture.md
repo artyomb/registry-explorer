@@ -58,6 +58,30 @@ ordering is current first, then dated history newest first, then problem entries
 The two attestation views have separate filtering and sizes but share immutable
 source records. Refresh diagnostics can request a second full scan explicitly.
 
+## Main-page search
+
+`public/js/registry_search.js` indexes the rendered `#registryTree` rows once,
+including lowercase repository/tag keys, parent indexes, subtree end offsets and
+DOM references. Each search reads the two scope checkboxes once and computes
+visibility in linear passes: matches expose descendants, then a reverse pass
+exposes ancestors. Empty tree searches restore root-only visibility; table mode
+shows matching tag rows without repository headings. Names are matched as literal,
+case-insensitive substrings, preserving original names in requests and links.
+
+Input events share one pending animation-frame callback; only the latest controls
+are read when it runs. Rendering updates changed visibility/arrows/stripe classes
+once, with no layout reads or per-match DOM queries. Normal clicks open one child
+level or collapse a subtree; Ctrl-click opens the entire subtree. View labels use
+one table-mode class rather than toggling every cell separately. The index lives
+only for that page; successful maintenance retains the existing reload prompt.
+
+Filtered deletion uses the same matcher on tag records, independently of DOM
+visibility, manual collapse or a pending repaint. Repository context rows do not
+implicitly select additional tags. The query, checkbox options and concrete tag
+selection are captured before confirmation, and blank searches remain blocked.
+Whole-registry retention still targets all tags, not only the search results.
+Search performs no registry writes or extra HTTP refreshes.
+
 ## Size calculations
 
 Blob sizes come from filesystem stats, not compressed-layer extraction or registry

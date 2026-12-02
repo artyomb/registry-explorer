@@ -61,3 +61,41 @@ Keep `PERFORMANCE=true` to avoid method-level TracePoint overhead.
 `CACHE_DIAGNOSTICS=true` deliberately adds a second full scan; leave it disabled
 for routine operation. See [backend-operations.md](backend-operations.md) for
 telemetry configuration and safe real-registry validation.
+
+## Browser search
+
+Main-page search caches row metadata and hierarchy, then computes visibility and
+applies changed classes in linear passes. Striping is updated once per render,
+not once per match. Rapid input events share one animation-frame callback.
+Rendering thousands of visible table rows still incurs browser layout/paint costs;
+this optimization does not virtualize rows or change server freshness policies.
+
+The opt-in browser fixture renders 2,040 tags, 6,168 image-history entries and
+3,080 tree rows across 1,020 repositories. Small shared synthetic blobs keep data
+generation cheap; the benchmark measures browser filtering, not storage I/O.
+On a local warm-page run, the `release` search decreased from about 2,934 ms to
+150 ms, including the next rendered frame. Measurements vary by browser, query,
+visible row count and hardware; these are not production latency guarantees.
+
+Start the read-only fixture from the service directory:
+
+```sh
+bundle exec rackup spec/browser/fixture.ru -o 127.0.0.1 -p 18796 -s falcon
+```
+
+With Node.js, Playwright and Google Chrome available, run in another terminal:
+
+```sh
+npm install --prefix /tmp/registry-explorer-browser playwright
+NODE_PATH=/tmp/registry-explorer-browser/node_modules node spec/browser/main_search.cjs
+```
+
+`CHROME_BIN` overrides `/usr/bin/google-chrome`; `SEARCH_TEST_URL` overrides the
+fixture URL; `SEARCH_SCREENSHOTS` overrides `/tmp/registry-explorer-search`.
+`--benchmark-only` skips behavioral assertions and prints filter-to-render timings.
+The suite covers both views, all scope combinations, ancestor/subtree expansion,
+last-row expansion, stripes, case sensitivity, coalesced input, bounded DOM writes
+and filtered deletion/confirmation. Deletion HTTP calls are intercepted; no real
+registry data is used. Desktop/mobile screenshots are saved outside the project.
+The fixture's temporary registry is removed when its server exits. Node/Playwright
+are optional development tools, not application or production-image dependencies.

@@ -13,6 +13,7 @@ coordinates maintenance through a shared storage lock.
 - `utils/`: template helpers and measurement utilities.
 - `spec/`: unit, request and opt-in real-registry integration tests.
 - `benchmarks/`: refresh and synthetic scaling measurements.
+- `public/js/registry_search.js`: indexed main-page filtering and tree interaction.
 
 The Docker runtime uses Ruby 3.4.11 and Bundler 4.0.22. Dependencies are pinned in
 `Gemfile.lock`; `.ruby-version` selects the development Ruby version.
@@ -34,6 +35,11 @@ bundle exec rake spec
 
 Integration specs are destructive and require explicitly configured disposable
 registry data. They are skipped when that configuration is absent.
+
+The optional `spec/browser/main_search.cjs` suite validates main-page search,
+expansion and filtered deletion with 2,040 tags and 6,168 image-history entries.
+Its fixture is read-only and deletion requests are intercepted. See
+[Browser Search](.knowledge/performance.md#browser-search) for setup and commands.
 
 ## Documentation
 

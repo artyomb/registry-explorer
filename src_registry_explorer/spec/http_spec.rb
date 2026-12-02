@@ -51,6 +51,16 @@ RSpec.describe 'HTTP contracts' do
     expect(JSON.parse(data.fetch('source_blobs'))).to all(include('sha256', 'size', 'is_required', 'created_at'))
   end
 
+  it 'serves the indexed main-page search with the existing search and deletion controls' do
+    get '/', {}, {'HTTP_HOST' => 'localhost'}
+    expect(last_response.body).to include('id="registryTree"', '/js/registry_search.js',
+                                        'id="searchImages"', 'id="searchTags"', 'delete_filtered_tags(event)')
+    get '/js/registry_search.js', {}, {'HTTP_HOST' => 'localhost'}
+    expect(last_response.status).to eq(200)
+    expect(last_response.content_type).to include('javascript')
+    expect(last_response.body).to include('class RegistrySearch')
+  end
+
   it 'returns the candidate list already requested by the existing GC page' do
     unused = blob(@root, 'unused')
     get '/garbage-collection-data?with_history=false', {}, {'HTTP_HOST' => 'localhost'}
