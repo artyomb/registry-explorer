@@ -22,7 +22,9 @@ RSpec.describe RegistryExplorer::AccessHistory do
 
   it 'does no filesystem work when collection is unavailable and distinguishes unverified delivery from no observations' do
     disabled = described_class.new(@storage)
+    expect(disabled).not_to be_enabled
     expect(disabled.snapshot.status).to eq('unavailable')
+    expect { disabled.receive({'events' => [event]}) }.to raise_error(RegistryExplorer::UnsafeOperation)
     expect(File).not_to exist(disabled.path)
     expect(described_class.new(@storage, path: '').path).to eq(disabled.path)
     expect(@history.snapshot.status).to eq('unverified')
@@ -33,6 +35,16 @@ RSpec.describe RegistryExplorer::AccessHistory do
     expect(view.status).to eq('available')
     expect(view.digest('a' * 64)).to be_nil
     expect(view.verified_at).to eq(@now.iso8601(6))
+  end
+
+  it 'enables collection and stores observations with an explicitly empty token' do
+    anonymous = described_class.new(@storage, token: '', path: @path)
+    expect(anonymous).to be_enabled
+    expect(anonymous.token).to eq('')
+    expect(anonymous.snapshot.status).to eq('unverified')
+    expect(anonymous.receive({'events' => [event]}, now: @now)).to include(accepted: 1)
+    expect(anonymous.snapshot.digest('a' * 64)).to include(ip: '192.0.2.12')
+    expect(anonymous.snapshot.status).to eq('available')
   end
 
   it 'records direct manifest, tag, digest and ancestor repository observations without crossing repository boundaries' do
@@ -157,7 +169,7 @@ RSpec.describe RegistryExplorer::AccessHistory do
   end
 
   it 'rejects weak or invalid shared secrets' do
-    ['short', 'x' * 513, "#{'x' * 40}\n"].each do |token|
+    ['short', ' ', 'x' * 513, "#{'x' * 40}\n"].each do |token|
       expect { described_class.new(@storage, token: token) }.to raise_error(RegistryExplorer::InvalidInput)
     end
   end

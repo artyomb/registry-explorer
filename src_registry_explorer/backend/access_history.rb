@@ -52,13 +52,15 @@ module RegistryExplorer
 
     def initialize(storage, token: nil, path: nil, unavailable_reason: nil)
       @storage, @token = storage, token.to_s.dup.freeze
-      raise InvalidInput, 'REGISTRY_ACCESS_TOKEN must contain 32 to 512 visible ASCII characters' if enabled? && !@token.match?(/\A[!-~]{32,512}\z/)
+      @enabled = !token.nil?
+      raise InvalidInput, 'REGISTRY_ACCESS_TOKEN must contain 32 to 512 visible ASCII characters' unless @token.empty? || @token.match?(/\A[!-~]{32,512}\z/)
       @path = File.expand_path(path.to_s.empty? ? "#{storage.lock_path}.access.sqlite3" : path).freeze
       @unavailable_reason = unavailable_reason.to_s.empty? ? 'not_configured' : unavailable_reason.to_s[0, 300]
       @mutex = Monitor.new
+      RegistryExplorer.log('Unauthenticated registry access notifications enabled', {warning: 'Restrict /registry-events to trusted senders'}, level: :warn) if enabled? && @token.empty?
     end
 
-    def enabled? = !token.empty?
+    def enabled? = @enabled
 
     def snapshot
       return View.new(status: 'unavailable', reason: @unavailable_reason) unless enabled?

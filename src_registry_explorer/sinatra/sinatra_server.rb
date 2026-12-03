@@ -69,9 +69,11 @@ class RegistryExplorerFront < Sinatra::Base
   post '/registry-events' do
     collector = CachesManager.runtime.access_history
     halt 503, 'Registry access collection is not configured' unless collector.enabled?
-    expected = "Bearer #{collector.token}"
-    supplied = request.env['HTTP_AUTHORIZATION'].to_s
-    halt 401, 'Invalid notification credentials' unless Rack::Utils.secure_compare(expected, supplied)
+    unless collector.token.empty?
+      expected = "Bearer #{collector.token}"
+      supplied = request.env['HTTP_AUTHORIZATION'].to_s
+      halt 401, 'Invalid notification credentials' unless Rack::Utils.secure_compare(expected, supplied)
+    end
     halt 415, 'Expected JSON registry notifications' unless request.media_type.to_s.match?(%r{\Aapplication/(?:json|vnd\.docker\.distribution\.events\.v[12]\+json)\z})
     body = request.body.read(RegistryExplorer::AccessHistory::MAX_BODY + 1).to_s
     halt 413, 'Notification body is too large' if body.bytesize > RegistryExplorer::AccessHistory::MAX_BODY

@@ -37,8 +37,10 @@ RSpec.describe 'Registry access notification and UI contracts' do
   end
 
   def deliver(body = notification, token: @token, type: 'application/vnd.docker.distribution.events.v2+json')
+    headers = {'CONTENT_TYPE' => type, 'HTTP_HOST' => 'localhost'}
+    headers['HTTP_AUTHORIZATION'] = "Bearer #{token}" unless token.nil?
     post '/registry-events', body.is_a?(String) ? body : JSON.generate(body),
-         {'CONTENT_TYPE' => type, 'HTTP_AUTHORIZATION' => "Bearer #{token}", 'HTTP_HOST' => 'localhost'}
+         headers
   end
 
   def read(path) = get(path, {}, {'HTTP_HOST' => 'localhost'})
@@ -53,6 +55,49 @@ RSpec.describe 'Registry access notification and UI contracts' do
     read('/registry-access-status')
     expect(JSON.parse(last_response.body)).to include('status' => 'available')
     expect(last_response.body).not_to include(@token, @root)
+  end
+
+  it 'accepts tokenless notifications with an explicitly empty token and updates access information in the UI' do
+    allow(RegistryExplorer).to receive(:log).and_call_original
+    anonymous = RegistryExplorer::AccessHistory.new(@runtime.storage, token: '', path: @runtime.access_history.path)
+    expect(RegistryExplorer).to have_received(:log).with('Unauthenticated registry access notifications enabled',
+                                                       {warning: 'Restrict /registry-events to trusted senders'}, level: :warn)
+    allow(@runtime).to receive(:access_history).and_return(anonymous)
+    allow(@runtime.manager).to receive(:refresh).and_call_original
+    allow(@runtime.manager).to receive(:invalidate).and_call_original
+    read('/registry-access-status')
+    expect(JSON.parse(last_response.body)).to include('status' => 'unverified')
+    types = %w[application/json application/vnd.docker.distribution.events.v1+json application/vnd.docker.distribution.events.v2+json]
+    types.each do |type|
+      deliver(token: nil, type: type)
+      expect(last_response.status).to eq(202)
+      expect(JSON.parse(last_response.body)).to include('accepted' => 1)
+      expect(last_response.headers).not_to have_key('set-cookie')
+    end
+    read('/registry-access-status')
+    expect(JSON.parse(last_response.body)).to include('status' => 'available')
+    expect(@runtime.manager).not_to have_received(:refresh)
+    expect(@runtime.manager).not_to have_received(:invalidate)
+    read('/')
+    expect(last_response.body).to include('data-access-state="observed"', '192.0.2.44')
+    expect(@runtime.read_only).to eq(true)
+  end
+
+  it 'keeps payload validation, request limits and retryable storage errors in tokenless mode' do
+    anonymous = RegistryExplorer::AccessHistory.new(@runtime.storage, token: '', path: @runtime.access_history.path)
+    allow(@runtime).to receive(:access_history).and_return(anonymous)
+    deliver(type: 'text/plain', token: nil)
+    expect(last_response.status).to eq(415)
+    ['{', '', 'null', {'events' => {}}, {'events' => Array.new(1001) { {}}}].each do |body|
+      deliver(body, token: nil)
+      expect(last_response.status).to eq(400)
+    end
+    deliver('x' * (RegistryExplorer::AccessHistory::MAX_BODY + 1), token: nil)
+    expect(last_response.status).to eq(413)
+    expect(anonymous.snapshot.status).to eq('unverified')
+    File.binwrite(anonymous.path, 'corrupt')
+    deliver(token: nil)
+    expect(last_response.status).to eq(503)
   end
 
   it 'distinguishes unavailable, unverified, verified without observations and observed information in the UI' do
@@ -105,8 +150,10 @@ RSpec.describe 'Registry access notification and UI contracts' do
   end
 
   it 'rejects unauthorized, malformed, oversized and inappropriate requests without confirming delivery' do
-    deliver(token: 'wrong')
-    expect(last_response.status).to eq(401)
+    [nil, '', 'wrong'].each do |token|
+      deliver(token: token)
+      expect(last_response.status).to eq(401)
+    end
     deliver(type: 'text/plain')
     expect(last_response.status).to eq(415)
     deliver('{')
