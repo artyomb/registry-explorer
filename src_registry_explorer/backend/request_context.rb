@@ -25,5 +25,6 @@ module RegistryExplorer
     def attestations? = session.nil? || session[:attestations_exploring] == true
     def fresh = @snapshot = runtime.refresh
     def current_snapshot = @snapshot ||= runtime.browse
+    def access_history = @access_history ||= runtime.access_history.snapshot
   end
 end

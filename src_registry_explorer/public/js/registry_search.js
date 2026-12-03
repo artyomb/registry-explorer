@@ -59,7 +59,8 @@
             const created = Date.parse(row.dataset.sortCreatedAt);
             return {version: row.dataset.sortVersion || null,
                     images: number(row.dataset.sortImages), imageSize: number(row.dataset.sortImageSize),
-                    diskUsage: number(row.dataset.sortDiskUsage), created: Number.isFinite(created) ? created : null};
+                    diskUsage: number(row.dataset.sortDiskUsage), created: Number.isFinite(created) ? created : null,
+                    accessed: number(row.dataset.sortAccessed)};
         }
 
         reindex() {

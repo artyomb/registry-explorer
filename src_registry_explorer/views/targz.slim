@@ -105,6 +105,9 @@ sass:
   h1.uk-h1.uk-overflow-auto.uk-margin-remove.white-space-nowrap.uk-overflow-auto
     span Archive blob exploring
     span.uk-text-primary uk-tooltip="title: #{params[:sha256]}; cls: uk-active; delay: 500;"= " #{params[:sha256]}"
+.registry-access-summary
+  strong Last registry access:
+  == access_html(registry_access.digest(params[:sha256]))
 - if(error_message.empty?)
   h3.uk-h3.uk-margin-remove-top= "Total size: #{represent_size(structure[:size])}"
   -if !tar_gz_node.nil? && !tar_gz_node.created_by.nil?

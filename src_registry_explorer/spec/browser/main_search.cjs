@@ -139,7 +139,7 @@ async function assertSorted(page, key, direction) {
 
         for (const tree of [true, false]) {
             await page.locator(tree ? '#treeViewButton' : '#tableViewButton').click();
-            for (const key of ['name', 'version', 'images', 'imageSize', 'diskUsage', 'created']) {
+            for (const key of ['name', 'version', 'images', 'imageSize', 'diskUsage', 'created', 'accessed']) {
                 for (const direction of ['ascending', 'descending']) {
                     await sort(page, key, direction);
                     await assertSorted(page, key, direction);

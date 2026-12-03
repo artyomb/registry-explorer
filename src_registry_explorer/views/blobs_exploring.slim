@@ -1,5 +1,6 @@
 javascript:
     let sourceBlobs = null;
+    let accessHistory = {status: 'unavailable', message: 'Access history is unavailable'};
     let readOnlyMode = #{{$read_only_mode}};
     let pageSize = 25;
     const blobsNotRequiredPredicate = blob => !blob.is_required && (document.getElementById('include-unused')?.checked ?? true);
@@ -130,6 +131,7 @@ javascript:
                         </td>
                         <td class="align-text-right">${represent_size(blob.size)}</td>
                         <td>${blob.created_at}</td>
+                        <td class="registry-access-cell"></td>
                         <td class="align-text-right">
                             ${!readOnlyMode && blob.sha256 ?
                 `<span class="uk-icon-link cursor-pointer icon-padding-right" uk-icon="icon: trash"
@@ -138,6 +140,27 @@ javascript:
                 : ''}
                         </td>
                     `;
+            const access = blob.last_access;
+            const cell = row.querySelector('.registry-access-cell');
+            cell.dataset.accessState = access ? 'observed' : accessHistory.status;
+            if (access) {
+                const time = document.createElement('time');
+                time.dateTime = new Date(access.at / 1000).toISOString();
+                time.textContent = time.dateTime.replace('T', ' ').slice(0, 19) + ' UTC';
+                const client = document.createElement('small');
+                client.textContent = (access.ip || 'IP unavailable') + ' \u00b7 ' + access.method;
+                const info = document.createElement('span');
+                info.className = 'registry-access-info';
+                const reference = access.repository + (access.tag ? ':' + access.tag : '@sha256:' + access.digest);
+                cell.title = access.kind + ' ' + access.method + ': ' + reference + ', sha256:' + access.digest +
+                    '. Client address reported by the registry; not proof of a completed image download or running container.';
+                info.append(time, client);
+                cell.appendChild(info);
+            } else {
+                cell.classList.add('registry-access-empty');
+                cell.textContent = {available: 'No observed access', unavailable: 'Unavailable', unverified: 'Not verified'}[accessHistory.status];
+                cell.title = accessHistory.message;
+            }
             blobTableBody.appendChild(row);
         });
         document.querySelectorAll('.copy-btn').forEach(function (copyBtn) {
@@ -192,6 +215,7 @@ javascript:
             const unusedBlobsAmount = responseBody.unused_blobs_amount;
             const unusedBlobsSize = responseBody.unused_blobs_size;
             sourceBlobs = JSON.parse(responseBody.source_blobs);
+            accessHistory = responseBody.access_history;
             let metadataHtml = `
                 <li>
                     <span class="icon-padding-right" uk-icon="icon: database"></span>
@@ -332,6 +356,7 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped id="blobs-table"
       th style="min-width: 25%; width: 25%; max-width: 25%" Blob exploring
       th.uk-float-right Blob size
       th Created at
+      th Last access
       th.uk-text-right Actions
   tbody
 nav aria-label="Pagination"

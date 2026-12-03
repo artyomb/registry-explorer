@@ -5,6 +5,7 @@ require 'cgi'
 require_relative '../utils/file_utils'
 require_relative '../utils/garbage_collection'
 require_relative '../utils/clean_up_utils'
+require_relative '../utils/access_history_helpers'
 
 class RegistryExplorerFront < Sinatra::Base
   use RegistryExplorer::RequestContext
@@ -15,6 +16,10 @@ class RegistryExplorerFront < Sinatra::Base
   enable :sessions
 
   before do
+    if request.path_info == '/registry-events'
+      env['rack.session.options'][:skip] = true if env['rack.session.options']
+      next
+    end
     TimeMeasurer.start_measurement
     session[:attestations_exploring] ||= false
     # Legacy templates may temporarily change this view copy, never the real session.
@@ -22,6 +27,7 @@ class RegistryExplorerFront < Sinatra::Base
   end
 
   helpers do
+    include RegistryExplorer::AccessHistoryHelpers
     def payload
       data = JSON.parse(request.body.read, symbolize_names: true)
       raise RegistryExplorer::InvalidInput, 'Expected a JSON object' unless data.is_a?(Hash)
@@ -54,6 +60,30 @@ class RegistryExplorerFront < Sinatra::Base
 
   get('/') { slim :index }
   get('/index') { slim :index }
+
+  get '/registry-access-status' do
+    content_type :json
+    access_status_data.to_json
+  end
+
+  post '/registry-events' do
+    collector = CachesManager.runtime.access_history
+    halt 503, 'Registry access collection is not configured' unless collector.enabled?
+    expected = "Bearer #{collector.token}"
+    supplied = request.env['HTTP_AUTHORIZATION'].to_s
+    halt 401, 'Invalid notification credentials' unless Rack::Utils.secure_compare(expected, supplied)
+    halt 415, 'Expected JSON registry notifications' unless request.media_type.to_s.match?(%r{\Aapplication/(?:json|vnd\.docker\.distribution\.events\.v[12]\+json)\z})
+    body = request.body.read(RegistryExplorer::AccessHistory::MAX_BODY + 1).to_s
+    halt 413, 'Notification body is too large' if body.bytesize > RegistryExplorer::AccessHistory::MAX_BODY
+    result = collector.receive(JSON.parse(body))
+    RegistryExplorer.log('Registry access notifications processed', result, level: :debug)
+    content_type :json
+    [202, result.to_json]
+  rescue JSON::ParserError
+    raise RegistryExplorer::InvalidInput, 'Invalid JSON notification'
+  rescue RegistryExplorer::UnsafeOperation => e
+    halt 503, e.message
+  end
   get('/tag-exploring/*') { slim :tag_exploring, locals: {full_tag_path: params[:splat].first || ''} }
   get '/image-exploring/*' do
     path = params[:splat].first || ''
@@ -135,7 +165,8 @@ class RegistryExplorerFront < Sinatra::Base
     rows = snapshot.scan[:repositories].map do |name, repo|
       unlinked = repo[:tags].values.sum { |tag| (tag[:indexes] - repo[:linked] - Set[tag[:current]]).size }
       {image_name: "/#{name}", unreferenced_indexes: unlinked,
-       unused_revision: (repo[:revisions] - required).size, unused_layers: (repo[:layers] - required).size}
+       unused_revision: (repo[:revisions] - required).size, unused_layers: (repo[:layers] - required).size,
+       last_access_html: access_html(registry_access.repository(name, descendants: false))}
     end
     total = {image_name: 'Total'}
     %i[unreferenced_indexes unused_revision unused_layers].each { |key| total[key] = rows.sum { |row| row[key] } }
@@ -155,13 +186,14 @@ class RegistryExplorerFront < Sinatra::Base
     stored = snapshot.scan[:inventory].keys.to_set
     unused = stored - required
     sources = snapshot.scan[:inventory].map do |sha, info|
-      {sha256: sha, size: info[:size], is_required: required.include?(sha), created_at: info[:modified]}
+      {sha256: sha, size: info[:size], is_required: required.include?(sha), created_at: info[:modified],
+       last_access: registry_access.digest(sha)}
     end
     content_type :json
     {stored_blobs_amount: stored.size, stored_blobs_size: represent_size(snapshot.size(stored)),
      required_blobs_amount: required.size, required_blobs_size: represent_size(snapshot.size(required)),
      unused_blobs_amount: unused.size, unused_blobs_size: represent_size(snapshot.size(unused)),
-     source_blobs: sources.to_json}.to_json
+     source_blobs: sources.to_json, access_history: access_status_data}.to_json
   end
 
   def self.get_session = RegistryExplorer::RequestContext.current&.session

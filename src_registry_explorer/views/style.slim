@@ -9,6 +9,36 @@ sass:
     cursor: pointer
   .hidden
     display: none
+  .registry-access-status
+    padding: 8px 0
+    border-bottom: 1px solid #e5e5e5
+    color: #666
+    font-size: 12px
+    summary
+      width: fit-content
+      cursor: pointer
+    p
+      max-width: 90ch
+      margin: 8px 0 0
+  .registry-access-summary
+    display: flex
+    flex-wrap: wrap
+    align-items: center
+    gap: 12px
+    margin: 12px 0
+  .registry-access-info
+    display: inline-flex
+    flex-direction: column
+    gap: 4px
+    font-size: 12px
+    line-height: 1.4
+    white-space: nowrap
+    small
+      color: #666
+      font-size: 12px
+  .registry-access-empty
+    color: #777
+    font-size: 12px
   #registryTree:not(.registry-table-view) .table-view
     display: none
   #registryTree.registry-table-view .tree-view

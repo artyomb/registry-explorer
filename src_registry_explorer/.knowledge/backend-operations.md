@@ -10,6 +10,9 @@
 | IMAGES_REGISTRY_HOST | Registry hostname displayed in image references |
 | READ_ONLY_MODE | true; enforced below every mutation entry point; DBG defaults to false |
 | REGISTRY_AUTO_CLEANUP | Empty/absent disables; JSON daily UTC schedule and retention policy |
+| REGISTRY_ACCESS_TOKEN | Empty/absent disables access collection; shared 32-512 visible ASCII character notification secret |
+| REGISTRY_ACCESS_DB_PATH | Optional local SQLite path; defaults to STORAGE_LOCK_PATH + .access.sqlite3 |
+| REGISTRY_ACCESS_UNAVAILABLE_REASON | Optional public explanation when access collection is disabled |
 | STORAGE_LOCK_PATH | v2/.registry-explorer.lock; same underlying file across instances |
 | CACHE_AUTO_REFRESH | true; worker starts lazily on first data access |
 | CACHE_REFRESH_INTERVAL | 1800 seconds; must be positive |
@@ -29,6 +32,114 @@ containers do not coordinate those containers.
 Administrators must exclude pushes and other external writers during cleanup/GC.
 The explorer flock serializes explorer operations, not Distribution or native GC.
 Pulls can remain available during maintenance.
+
+## Access history
+
+Distribution's API and filesystem do not expose historical pull times or client
+addresses. Optional authenticated notifications provide observations from the time
+collection starts, not a reconstruction of past activity. Access information never
+changes retention, graph protection or garbage-collection eligibility.
+
+Set `REGISTRY_ACCESS_TOKEN` on the explorer to a long random shared secret (for
+example, `openssl rand -hex 32`). Configure the registry notification endpoint with
+the same value in its Authorization header. An example registry configuration:
+
+```yaml
+notifications:
+  endpoints:
+    - name: registry-explorer
+      url: https://explorer.internal/registry-events
+      headers:
+        Authorization: ["Bearer REPLACE_WITH_THE_SAME_SECRET"]
+      timeout: 1s
+      threshold: 5
+      backoff: 1s
+```
+
+Use the callback address reachable from the registry, not the browser's localhost.
+Keep the callback private, use TLS across untrusted networks and allow it through
+ingress authentication with the shared bearer credential. Do not log the secret.
+Use a distinct token and index per registry, not one database for unrelated registries.
+The callback also works in explorer read-only mode: only its separate metadata
+index is written, never registry data. Invalid credentials are rejected before
+reading the body. The endpoint accepts at most 1 MiB and 1,000 events per request.
+
+Native access notifications work with Registry 2.8.3 and 3.1.2; support is not
+inferred from a version string or a successful registry API request. Older or
+restricted registries need no application changes and can leave collection off.
+Well-formed unsupported events are acknowledged but do not verify access support.
+The UI distinguishes:
+
+- **Unavailable**: collection is disabled, explicitly unavailable, or its index
+  cannot be read. An optional `REGISTRY_ACCESS_UNAVAILABLE_REASON` describes a
+  known operator restriction when collection is disabled.
+- **Not verified**: collection is configured but no compatible access event has
+  arrived. Push-only notifications do not verify access collection. This may mean
+  an idle registry, incompatible configuration, access restrictions or failed delivery.
+- **No observed access**: at least one compatible access event has verified
+  collection, but none applies to this object. This is not a claim of never used.
+- A UTC timestamp and IP: latest direct observation in the displayed scope.
+  A valid timestamp remains visible as **IP unavailable** if the address is absent
+  or malformed. GET, HEAD and UNKNOWN (legacy payloads) identify the request method.
+
+The expandable source indicator and `GET /registry-access-status` expose the first
+verification and last notification receipt times, not a live capability probe.
+Delivery cannot be proven continuous: an idle registry and a disconnected sender
+cannot be distinguished reliably. Inspect sender errors when in doubt. Existing
+observations persist through explorer restarts and are not cleared by registry scans.
+
+Repository folders aggregate descendants; repository detail pages use the exact
+repository. Tags show the newest explicit tag observation across its history or
+access to its current digest in that repository. The tooltip names the actual
+observed tag/digest; access via an alias is not presented as an exact tag request.
+Image revisions and their digest trees are scoped to that repository. Standalone
+digest/archive pages and the blob inventory show the latest observation across
+repositories. Access to a shared layer is never inferred as a pull of every image
+that uses it. Collection keeps only the latest record per repository/digest/tag,
+not an unbounded event audit log; deleted references can retain historical records.
+
+Notifications are best effort and asynchronous, may arrive out of order and can be
+lost across sender restarts. Registry-side event filters can make observations
+incomplete; keep manifest/blob access events enabled. Timestamps without a timezone
+or over five minutes ahead of the explorer's clock are ignored; synchronize both
+hosts' clocks. Manifest access (including HEAD) is not proof of a
+completed image download or running container; conditional 304/cache hits may not
+emit a notification. Client addresses come only from the registry event, never
+the callback connection. NAT, proxies and Swarm may hide the original address.
+Sanitize forwarded headers at a trusted registry ingress; an untrusted
+X-Forwarded-For value can falsify the recorded address. IP data should have the same
+restricted access and backup policy as other operational metadata.
+
+The default SQLite file sits beside the shared explorer lock. Alternatively set
+`REGISTRY_ACCESS_DB_PATH` to an absolute path on a private persistent writable LOCAL
+metadata volume (especially with physically read-only registry mounts). Include
+the directory in UID/GID permissions and backup planning; do not copy a live SQLite
+file without its WAL or SQLite's backup procedure. All same-host explorer workers
+must share the same index; WAL must not be used on NFS or across hosts. Multi-host
+deployments need one collector/index host or a future shared-database integration.
+Storage errors preserve browsing and produce an unavailable state plus a structured
+warning. Callback storage failures return 503 so the registry can retry. Do not
+delete the database to fix a delivery problem: that discards observed history.
+
+For local Docker debugging, Compose forwards `REGISTRY_ACCESS_TOKEN` to the
+explorer and `REGISTRY_NOTIFICATIONS_ENDPOINTS` to Distribution, both disabled by
+default. Set the latter to a JSON endpoint array with callback
+`http://registry_explorer:7000/registry-events` and the matching bearer header,
+then recreate both services. This JSON is a Distribution environment override;
+registry YAML does not automatically interpolate shell variables. For native IDE
+debugging, set the token in the IDE environment and choose a callback host/port
+reachable from the registry container. Development-mode Sinatra also checks the
+callback Host header; do not disable that protection globally for testing.
+
+Disposable notification compatibility tests create their own registry data and
+callback server, and remove their containers afterward:
+
+```sh
+REGISTRY_ACCESS_INTEGRATION=true bundle exec rspec spec/integration/access_notifications_spec.rb
+```
+
+They cover Registry 3.1.2 and 2.8.3 with real manifest requests and notification
+delivery, plus 2.8.3 with notifications disabled. No supplied backup is modified.
 
 ## Automatic cleanup
 
@@ -93,7 +204,8 @@ the explorer does not automatically restart or reconfigure Distribution.
 
 Docker builds Ruby 3.4.11, installs the frozen lock with Bundler 4.0.22, runs the
 non-Docker tests and excludes development/test gems from runtime. The runtime does
-not require Node/yarn, a database, external cache service or Docker socket access.
+not require Node/yarn, an external database/cache service or Docker socket access.
+The optional access index uses embedded SQLite; no database server is needed.
 
 [docker/docker-compose.yml](../../docker/docker-compose.yml) is the CI build
 definition. For deployment, configure the storage mount, registry API URL,

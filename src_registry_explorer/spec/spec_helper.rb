@@ -5,6 +5,7 @@ ENV['OTEL_EXPORTER_OTLP_ENDPOINT'] = ''
 ENV['PROMETHEUS_METRICS_EXPORT'] = 'false'
 ENV['CACHE_AUTO_REFRESH'] = 'false'
 ENV['REGISTRY_AUTO_CLEANUP'] = ''
+ENV['REGISTRY_ACCESS_TOKEN'] = ''
 
 require 'simplecov'
 SimpleCov.start do

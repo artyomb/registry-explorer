@@ -393,6 +393,9 @@ h1.uk-margin-remove-top
     button.switch-btn.uk-button.uk-button-default  uk-tooltip="title: #{'Configure cleaning registry'}; cls: uk-active; delay: 500;" style="" onclick="call_clean_up_dialog(event)"
       span.icon-padding-right.icon-padding-right.uk-text-primary uk-icon="icon: trash" style="color: red !important"
       span= "Clean up image"
+.registry-access-summary
+  strong Last registry access:
+  == access_html(registry_access.tag(image_in_registry_path, tag_string, tag[:current_index_sha256]))
 table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
   thead
     tr
@@ -404,6 +407,7 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
       th Commit message
       th.uk-float-right Image size
       th Created at
+      th Last access
       th.uk-text-right Actions
   tbody
     - tag[:index_Nodes].each do |node_link|
@@ -463,6 +467,7 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
               span.uk-padding-small.uk-padding-remove-vertical.uk-padding-remove-right.uk-padding-remove-left.white-space-pre= commit_message.gsub('\n', "\n")
         td.align-text-right= current_image_node_size
         td #{represent_datetime(node_link[:node].created_at)}
+        td== access_html(registry_access.digest(node_link[:node].sha256, repo: image_in_registry_path))
         td.align-text-right
           - if !node_link[:node].sha256.nil?
             - if !$read_only_mode

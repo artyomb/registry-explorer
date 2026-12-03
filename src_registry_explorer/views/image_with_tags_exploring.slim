@@ -314,6 +314,9 @@ sass:
       span.icon-padding-right uk-icon="icon: database"
       span.uk-text-bold Disk usage:
       span.icon-padding-right= " #{represent_size(CachesManager.get_repo_size(current_tag_image_path, required_for_image_blobs))}"
+.registry-access-summary
+  strong Last registry access:
+  == access_html(registry_access.repository(tag_image_path, descendants: false))
 hr
 table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
   thead
@@ -328,6 +331,7 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
       th.uk-text-right style="width: 5%" Image size
       th.uk-text-right style="width: 10%" Disk usage
       th style="width: 10%" Created at
+      th Last access
       th.uk-text-right style="width: 10%" Actions
   tbody
     - flattened.each do |node|
@@ -400,6 +404,7 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
           td.align-text-right #{represent_size(tag[:size]).to_s + (tag[:problem_blobs].size > 0 ? ' (some blobs not found)' : '')}
           - node_date_time = tag[:index_Nodes]&.select{ |nd| tag[:current_index_sha256] == nd[:node].sha256 }.first[:node].created_at
           td #{node_date_time.nil? ? 'Unknown' : represent_datetime(node_date_time)}
+          td== access_html(registry_access.tag(node[:image][:name], tag[:name], tag[:current_index_sha256]))
           td.align-text-right
             - if !current_image_node[:node].sha256.nil?
               - if !$read_only_mode

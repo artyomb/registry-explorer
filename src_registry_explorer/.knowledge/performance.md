@@ -95,7 +95,7 @@ fixture URL; `SEARCH_SCREENSHOTS` overrides `/tmp/registry-explorer-search`.
 `--benchmark-only` skips behavioral assertions and prints filter-to-render timings.
 The suite covers both views, all scope combinations, ancestor/subtree expansion,
 last-row expansion, stripes, case sensitivity, coalesced input, bounded DOM writes
-and filtered deletion/confirmation. It also checks all six sort columns in both
+and filtered deletion/confirmation. It also checks all seven sort columns in both
 directions and views, numeric/number-aware/date ordering, missing values, keyboard
 activation, preserved expansion and filtering after reorder. Sorting costs
 O(n log n) only on header/view changes; ordinary search retains its linear passes.
@@ -104,3 +104,23 @@ missing metadata. Deletion HTTP calls are intercepted; no real
 registry data is used. Desktop/mobile screenshots are saved outside the project.
 The fixture's temporary registry is removed when its server exits. Node/Playwright
 are optional development tools, not application or production-image dependencies.
+
+For access-history UI checks, also start a fresh read-only fixture on port 18797
+with `REGISTRY_ACCESS_TOKEN=browser-access-token-01234567890123456789`, then run
+`NODE_PATH=/tmp/registry-explorer-browser/node_modules node spec/browser/access_history.cjs`.
+The original fixture on 18796 keeps collection disabled. The second fixture must
+be fresh because the suite verifies unverified-to-verified transitions and posts
+synthetic observations to its callback. It checks all availability states,
+repository boundaries, actual last-access sorting, partial IP data and desktop/mobile
+screenshots. `ACCESS_TEST_URL` and `ACCESS_SCREENSHOTS` override its URL/output;
+`REGISTRY_ACCESS_TOKEN` on the test process must match the enabled fixture.
+
+## Optional access collection
+
+Access notifications never trigger registry scans, graph rebuilding or snapshot
+invalidation. Each bounded envelope commits only latest-observation upserts and
+receipt metadata in a separate SQLite transaction. Browsing reuses a frozen bulk
+index until its database/WAL fingerprint changes; per-row tag/digest/folder lookups
+use in-memory maps, not SQL or additional HTTP requests. Disabling collection does
+no access-index filesystem work. UI cells use native tooltips and cached markup,
+not thousands of additional UIkit tooltip instances or request handlers.

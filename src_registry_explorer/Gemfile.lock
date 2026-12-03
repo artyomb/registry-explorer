@@ -425,6 +425,7 @@ GEM
     slim (5.2.2)
       temple (~> 0.10.0)
       tilt (>= 2.1.0)
+    sqlite3 (2.10.2-x86_64-linux-gnu)
     stack-service-base (0.0.109)
       async
       debug
@@ -475,6 +476,7 @@ DEPENDENCIES
   simplecov
   sinatra
   slim
+  sqlite3 (~> 2.10)
   stack-service-base (~> 0.0.109)
   zlib
 

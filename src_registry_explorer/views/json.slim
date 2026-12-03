@@ -15,6 +15,9 @@ ruby:
   h1.uk-h1.uk-overflow-auto.uk-margin-remove.white-space-nowrap.uk-overflow-auto
     span JSON blob
     span.uk-text-primary uk-tooltip="title: #{params[:sha256]}; cls: uk-active; delay: 500;"= " #{params[:sha256]}"
+.registry-access-summary
+  strong Last registry access:
+  == access_html(registry_access.digest(params[:sha256]))
 pre.content-display.language-json style="opacity: 1"
   code= JSON.pretty_generate(json_blob_content)
 

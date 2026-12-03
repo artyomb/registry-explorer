@@ -42,6 +42,10 @@ and [performance.md](performance.md) for measurements and diagnostics.
 - ArchiveReader streams Minitar headers/member reads, with bounded listings,
   16 MiB previews and a 16-entry fingerprinted listing cache. It does not extract
   whole layers or follow archive links. Duplicate members use the final entry.
+- AccessHistory receives optional authenticated Distribution notifications into a
+  separate local SQLite index. Immutable per-request views aggregate last direct
+  observations; registry scanning, snapshot invalidation and maintenance never
+  depend on this optional source.
 
 ## Freshness and safety
 
@@ -82,7 +86,7 @@ selection are captured before confirmation, and blank searches remain blocked.
 Whole-registry retention still targets all tags, not only the search results.
 Search performs no registry writes or extra HTTP refreshes.
 
-All six main-page headers are native sort buttons, with a direction indicator and
+All seven main-page headers are native sort buttons, with a direction indicator and
 `aria-sort` on the active column. Initial ordering is the existing name order;
 clicking the same header reverses direction, and switching columns starts ascending.
 The chosen ordering survives view changes but resets on page reload. Counts/bytes
@@ -100,6 +104,41 @@ intact. Restoring tree view restores that sequence before filtering. Header clic
 preserve current row visibility/expansion and the filter; striping follows display
 order. Existing DOM nodes are moved only where needed, without rebuilding rows,
 changing their links or selecting additional tags for deletion.
+
+## Access observations
+
+`POST /registry-events` is a session-free, bounded, bearer-authenticated callback.
+It accepts native v1/v2 envelopes and older compatible event shapes; malformed
+envelopes fail before writes, unsupported events are ignored, and storage failures
+return retryable 503 responses. Only valid pull observations with a repository,
+SHA-256, explicitly zoned timestamp and identifiable manifest/blob target are
+stored. GET/HEAD are retained; an omitted legacy method is marked UNKNOWN.
+Missing or invalid IPs do not discard timestamps. Client addresses are parsed as
+literal IPs, never DNS-resolved or taken from the callback connection.
+
+One SQLite upsert per repository/digest/tag keeps timestamp and IP together only
+when newer than the existing row. Duplicates/reordering are harmless. Event storage
+is independent of the registry storage lock and does not invalidate snapshots.
+Each operation owns and closes its connection, avoiding inherited live connections
+after a fork. A local monitor and SQLite transactions coordinate same-host workers.
+WAL requires local disk; multi-host/NFS sharing is not supported.
+
+RequestContext pins one frozen access view. File fingerprints detect another
+worker's committed changes; unchanged views use only two file checks, with no
+per-row SQL or registry requests. A changed index is read in one transaction and
+aggregated into repository-prefix, exact-repository, tag and digest lookup maps.
+Folder rows aggregate descendants; tag rows combine explicit tag history and the
+current digest. Scoped image trees do not cross repository boundaries; standalone
+blob pages aggregate a digest globally. Shared-layer access is not inferred as
+access to every owning image. Actual observed references are shown in tooltips.
+
+Disabled/unreadable collection is unavailable. Enabled collection remains unverified
+until a compatible pull event arrives; push-only or unsupported delivery is not
+proof of access capability. Only then can a missing observation mean "No observed
+access". First verification/last receipt timestamps are exposed, but not a promise
+of continuous delivery or successful image downloads. Read-only mode still allows
+writing this separate index. There is no polling, version gate or cleanup-policy
+change. See backend-operations.md for sender setup and trust/privacy limitations.
 
 ## Size calculations
 
@@ -201,8 +240,9 @@ uses otl_span, never a gated otl_current_span block.
 
 The production image uses Ruby 3.4.11 and Bundler 4.0.22. Gemfile requires Ruby >=3.3,
 and Gemfile.lock pins dependencies. Registry storage uses Distribution's filesystem
-layout. Parsed records and snapshots live in process memory; no database or external
-cache service is required. Memory usage grows with registry metadata and history.
+layout. Parsed records and snapshots live in process memory; no external database
+or cache service is required. Optional access observations persist in a separate
+SQLite file. Memory usage grows with registry metadata, history and observed references.
 
 Local development uses debugging_registry_explorer/docker-compose.yaml and a writable
 copy at debugging_registry_explorer/registry_data. The shared Docker IDE run rebuilds

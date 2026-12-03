@@ -44,6 +44,7 @@ javascript:
                 <td class="uk-text-italic uk-text-bold align-text-right">${row.unreferenced_indexes}</td>
                 <td class="uk-text-italic uk-text-bold align-text-right">${row.unused_revision}</td>
                 <td class="uk-text-italic uk-text-bold align-text-right">${row.unused_layers}</td>
+                <td>${row.last_access_html || ''}</td>
             </tr>
             `).join('');
             document.getElementById('affected-images-table').innerHTML = rowsHtml;
@@ -128,6 +129,7 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped id="blobs-table"
       th.align-text-right Unreferenced indexes
       th.align-text-right Unused revision
       th.uk-text-right Unused layers
+      th Last access
   tbody id="affected-images-table"
     #loading-spinner-table.uk-flex.uk-flex-center.uk-flex-middle.uk-position-fixed.uk-position-center.uk-margin-top.uk-margin-bottom uk-spinner="ratio: 1.5"
 .uk-flex.uk-margin-large.justify-self-right.uk-text-bold style="height: 3rem"

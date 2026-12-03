@@ -90,12 +90,19 @@ javascript:
           h3.uk-card-title.uk-margin-remove-bottom
             span.uk-margin-small-right uk-icon="icon: database"
             = "Blob: #{blob} (Referenced by #{data[:referencing_indexes].size} nodes)"
+          .registry-access-summary
+            strong Last registry access:
+            == access_html(registry_access.digest(blob))
         .uk-width-auto
           button.uk-button.uk-button-default.uk-button-small uk-toggle="target: #blob-#{blob.gsub(':', '-')}"
             span uk-icon="icon: chevron-down"
     .uk-card-body.uk-flex.uk-flex-column.uk-padding-small.uk-animation-fade id="blob-#{blob.gsub(':', '-')}" hidden=""
       - data[:referencing_indexes].each do |ref_index|
 
-        a.uk-margin-small style="width: 100%" href="/image-exploring/#{ref_index[:image]}/#{ref_index[:tag]}/#{ref_index[:index_node]}"
-          span.uk-text-small
-          span.uk-margin-small-right uk-icon="icon: link"= "#{ref_index[:image]}:#{ref_index[:tag]}@#{ref_index[:index_node]}"
+        .uk-margin-small
+          a href="/image-exploring/#{ref_index[:image]}/#{ref_index[:tag]}/#{ref_index[:index_node]}"
+            span.uk-text-small
+            span.uk-margin-small-right uk-icon="icon: link"= "#{ref_index[:image]}:#{ref_index[:tag]}@#{ref_index[:index_node]}"
+          .registry-access-summary
+            strong Last registry access:
+            == access_html(registry_access.digest(ref_index[:index_node], repo: ref_index[:image]))

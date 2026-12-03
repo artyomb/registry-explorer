@@ -16,6 +16,7 @@ gem 'faraday-retry'
 gem 'faraday-net_http_persistent'
 gem 'minitar'
 gem 'zlib'
+gem 'sqlite3', '~> 2.10'
 
 group :development, :test do
   gem 'rake'

@@ -10,6 +10,8 @@ hard manifest deletion.
 - Browse nested repositories, tags, full image history and build metadata.
 - Inspect manifests, configs, layers, archive members and attestation views.
 - View unique-blob sizes, missing data and garbage-collection candidates.
+- Optionally collect last observed manifest/blob access and client IP through
+  registry notifications, with explicit unavailable and unverified states.
 - Create tags from current or historical manifests without changing their digest.
 - Apply history retention and garbage collection with registry-wide protection for
   current images, retained history, referrers and shared dependencies.

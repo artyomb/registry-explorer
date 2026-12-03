@@ -9,7 +9,7 @@ coordinates maintenance through a shared storage lock.
 - `config.ru`: Rack setup, request context and Sinatra application.
 - `config.rb`: logging, telemetry and runtime defaults.
 - `sinatra/sinatra_server.rb`: HTTP routes and template rendering.
-- `backend/`: storage, manifest graph, snapshots, maintenance, daily cleanup, API and archive readers.
+- `backend/`: storage, manifest graph, snapshots, maintenance, daily cleanup, optional access history, API and archive readers.
 - `utils/`: template helpers and measurement utilities.
 - `spec/`: unit, request and opt-in real-registry integration tests.
 - `benchmarks/`: refresh and synthetic scaling measurements.
@@ -40,6 +40,13 @@ The optional `spec/browser/main_search.cjs` suite validates main-page search,
 expansion and filtered deletion with 2,040 tags and 6,168 image-history entries.
 Its fixture is read-only and deletion requests are intercepted. See
 [Browser Search](.knowledge/performance.md#browser-search) for setup and commands.
+
+Optional last-access tracking uses authenticated Distribution notifications and a
+local SQLite index, independent of registry snapshots and cleanup policy. It shows
+timestamps and registry-reported client addresses, and distinguishes unavailable
+collection, unverified delivery and verified collection with no observations.
+See [Access History](.knowledge/backend-operations.md#access-history) for setup,
+older-registry compatibility and limitations.
 
 ## Documentation
 

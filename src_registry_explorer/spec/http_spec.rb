@@ -76,7 +76,7 @@ RSpec.describe 'HTTP contracts' do
     expect(last_response.body).to include("data-sort-image-size=\"#{size}\"", 'data-sort-images="2"',
                                         'data-sort-created-at="2025-02-01T10:00:00+02:00"', 'data-sort-version=""')
     expect(last_response.body.scan('data-sort-version="v1.10"').size).to eq(1)
-    expect(last_response.body.scan('class="registry-sort"').size).to eq(6)
+    expect(last_response.body.scan('class="registry-sort"').size).to eq(7)
     expect(last_response.body).to include('aria-sort="ascending"')
   end
 

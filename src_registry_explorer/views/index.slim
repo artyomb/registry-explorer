@@ -232,6 +232,10 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
         button.registry-sort type="button" data-sort="created" title="Sort by creation date"
           | Created at
           span.registry-sort-icon aria-hidden="true" uk-icon="icon: chevron-up; ratio: 0.6"
+      th
+        button.registry-sort type="button" data-sort="accessed" title="Sort by last observed registry access"
+          | Last access
+          span.registry-sort-icon aria-hidden="true" uk-icon="icon: chevron-up; ratio: 0.6"
   tbody#registryTree
     - flattened.each do |node|
       - warn_node_condition = node[:problem_blobs].size > 0 || (!node[:image].nil? && node[:image].size > 0 && node[:image][:problem_blobs].size > 0)
@@ -239,7 +243,8 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
       - split_path = node[:name].split('/')
       - parent_id = split_path.size > 1 ? split_path[0..-2].join('/') : ""
       - node_disk_usage = node[:children_count] == 0 ? node[:image][:total_size] : CachesManager.get_repo_size("#{repo_path}/#{node[:name]}", node[:required_blobs])
-      tr.tree-node.tree-view.hidden class="#{warn_node_condition ? 'warning-background' : ''}" data-level="#{node[:level]}" data-image-name="#{node[:name]}" data-tag-name="" id="#{node[:name]}" data-parent-id="#{parent_id}" data-sort-disk-usage="#{node_disk_usage}"
+      - node_access = registry_access.repository(node[:name])
+      tr.tree-node.tree-view.hidden class="#{warn_node_condition ? 'warning-background' : ''}" data-level="#{node[:level]}" data-image-name="#{node[:name]}" data-tag-name="" id="#{node[:name]}" data-parent-id="#{parent_id}" data-sort-disk-usage="#{node_disk_usage}" data-sort-accessed="#{node_access&.dig(:at)}"
         td
           - if warn_node_condition
             - puts "Node #{node[:name]} has problem blobs #{node[:problem_blobs].map { |s| s[0..25] + '...' }.join(', ')}"
@@ -256,13 +261,15 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
         td.align-text-right
         td.align-text-right #{represent_size(node_disk_usage)}
         td -
+        td== access_html(node_access)
       - node[:image][:tags]&.each do |tag|
         - current_index = tag[:index_Nodes].find { |entry| tag[:current_index_sha256] == entry[:node].sha256 }
         - latest_index_build_info = current_index[:build_info]
         - service_version = latest_index_build_info&.dig(:labels, :'org.opencontainers.image.version') || latest_index_build_info&.dig(:labels, :'org.label-schema.version')
         - image_size = tag[:index_Nodes].first[:node].get_effective_size
         - node_date_time = current_index[:node].created_at
-        tr.tree-node.hidden class="#{tag[:problem_blobs].size > 0 ? 'warning-background' : ''}" data-href="/tag-exploring#{node[:image][:name]}/#{tag[:name]}" data-level="#{node[:level]+1}" data-image-name="#{node[:image][:name]}" data-tag-name="#{tag[:name]}" data-parent-id="#{node[:name]}" data-sort-version="#{service_version}" data-sort-images="#{tag[:index_Nodes].size}" data-sort-image-size="#{image_size}" data-sort-disk-usage="#{tag[:size]}" data-sort-created-at="#{node_date_time}"
+        - tag_access = registry_access.tag(node[:image][:name], tag[:name], tag[:current_index_sha256])
+        tr.tree-node.hidden class="#{tag[:problem_blobs].size > 0 ? 'warning-background' : ''}" data-href="/tag-exploring#{node[:image][:name]}/#{tag[:name]}" data-level="#{node[:level]+1}" data-image-name="#{node[:image][:name]}" data-tag-name="#{tag[:name]}" data-parent-id="#{node[:name]}" data-sort-version="#{service_version}" data-sort-images="#{tag[:index_Nodes].size}" data-sort-image-size="#{image_size}" data-sort-disk-usage="#{tag[:size]}" data-sort-created-at="#{node_date_time}" data-sort-accessed="#{tag_access&.dig(:at)}"
           td
             - if tag[:problem_blobs].size != 0
               span.warning-icon uk-tooltip="title: #{(tag[:problem_blobs].size == 0) ? 'Full size of tag' : "Some layers of tag not found:<br>" + tag[:problem_blobs].map{|s| s[0..25] + '...' }.join('<br>')}; delay: 500;"  uk-icon="icon: warning"
@@ -282,3 +289,4 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
           td.align-text-right #{represent_size(image_size).to_s + (tag[:problem_blobs].size > 0 ? ' (some blobs not found)' : '')}
           td.align-text-right #{represent_size(tag[:size]).to_s + (tag[:problem_blobs].size > 0 ? ' (some blobs not found)' : '')}
           td #{node_date_time.nil? ? 'Unknown' : represent_datetime(node_date_time)}
+          td== access_html(tag_access)

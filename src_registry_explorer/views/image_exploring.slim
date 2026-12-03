@@ -286,6 +286,9 @@ sass:
 .uk-button-group.uk-float-right
   button.switch-btn.uk-button.uk-button-default style=""= "Explore attestations"
   button.switch-btn.uk-button.uk-button-default style=""= "Disable attestations"
+.registry-access-summary
+  strong Last registry access:
+  == access_html(registry_access.digest(image_sha256, repo: image_in_registry_path))
 table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
   thead
     tr
@@ -296,6 +299,7 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
       th style="min-width: 10%; width: 10%; max-width: 10%; text-align: right" Actucal blob / image size
       th style="min-width: 10%; width: 10%; max-width: 10%" Node created at
       th style="min-width: 40%; width: 40%; max-width: 40%" Created by
+      th Last access
   tbody
     - render_node_links = ->(node_links, depth=0) do
       - node_links.each do |node_link|
@@ -325,6 +329,7 @@ table.uk-table.uk-table-hover.uk-table-divider.uk-table-striped
           td.align-text-right= is_image_node ? current_image_node_size : current_node_size
           td= node_link[:node].created_at.nil? ? "-" : represent_datetime(node_link[:node].created_at)
           td.limit-max-width= node_link[:node].created_by.nil? ? "" : node_link[:node].created_by
+          td== access_html(registry_access.digest(node_link[:node].sha256, repo: image_in_registry_path))
         - if node_link[:node].links.any?
           - render_node_links.call(node_link[:node].links, depth + 1)
     - render_node_links.call([index_node_link], 0)
