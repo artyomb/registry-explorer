@@ -4,21 +4,23 @@ require 'timeout'
 require 'faraday'
 
 RSpec.describe 'Native registry access notifications', :registry_integration do
-  [['3.1.2', true, true], ['3.1.2', true, false], ['3.0.0', true, false],
-   ['2.8.3', true, true], ['2.8.3', true, false], ['2.8.3', false, true]].each do |version, notifications, authenticated|
-    it "handles Registry #{version} with notifications #{notifications ? 'enabled' : 'disabled'} and authentication #{authenticated ? 'enabled' : 'disabled'}" do
+  [['3.1.2', true, :authenticated], ['3.1.2', true, :empty], ['3.1.2', true, :absent], ['3.1.2', true, :disabled],
+   ['3.0.0', true, :empty], ['2.8.3', true, :authenticated], ['2.8.3', true, :empty],
+   ['2.8.3', true, :absent], ['2.8.3', false, :authenticated]].each do |version, notifications, mode|
+    it "handles Registry #{version} with notifications #{notifications ? 'enabled' : 'disabled'} and #{mode} token mode" do
       skip 'Set REGISTRY_ACCESS_INTEGRATION=true to start disposable registry containers and a callback server' unless ENV['REGISTRY_ACCESS_INTEGRATION'] == 'true'
       Dir.mktmpdir('registry-explorer-access-integration-') do |root|
         registry_root = File.join(root, 'data/docker/registry/v2')
         sha = image(registry_root)
         tag(registry_root, 'test/app', 'main', sha)
-        token = authenticated ? 'integration-access-token-01234567890123456789' : ''
+        token = {authenticated: 'integration-access-token-01234567890123456789', empty: '', absent: nil, disabled: nil}.fetch(mode)
         port = TCPServer.open('0.0.0.0', 0) { |server| server.addr[1] }
-        name = "registry-access-test-#{Process.pid}-#{version.delete('.')}-#{notifications}-#{authenticated}"
+        name = "registry-access-test-#{Process.pid}-#{version.delete('.')}-#{notifications}-#{mode}"
         callback = "http://host.docker.internal:#{port}/registry-events"
         endpoint = [{name: 'explorer', url: callback, timeout: '1s', threshold: 5, backoff: '1s'}]
-        endpoint.first[:headers] = {Authorization: ["Bearer #{token}"]} if authenticated
+        endpoint.first[:headers] = {Authorization: ["Bearer #{token}"]} unless token.to_s.empty?
         env = {'REGISTRY_ROOT' => registry_root, 'REGISTRY_ACCESS_TOKEN' => token,
+               'REGISTRY_ACCESS_ENABLED' => mode == :disabled ? 'false' : nil,
                'REGISTRY_ACCESS_DB_PATH' => File.join(root, 'access.sqlite3'), 'READ_ONLY_MODE' => 'true',
                'REGISTRY_AUTO_CLEANUP' => '', 'CACHE_AUTO_REFRESH' => 'false', 'OTEL_EXPORTER_OTLP_ENDPOINT' => '',
                'CONSOLE_LEVEL' => 'error', 'RACK_ENV' => 'production'}
@@ -43,7 +45,11 @@ RSpec.describe 'Native registry access notifications', :registry_integration do
             request.headers['X-Forwarded-For'] = '198.51.100.27'
           end
           expect(response.status).to eq(200)
-          if notifications
+          if mode == :disabled
+            expect(JSON.parse(ui.get('/registry-access-status').body)).to include('status' => 'unavailable')
+            expect(ui.post('/registry-events', '{"events":[]}', {'Content-Type' => 'application/json'}).status).to eq(503)
+            expect(File).not_to exist(File.join(root, 'access.sqlite3'))
+          elsif notifications
             wait_until { JSON.parse(ui.get('/registry-access-status').body)['status'] == 'available' }
             data = JSON.parse(ui.get('/blobs-exploring-data').body)
             observed = JSON.parse(data.fetch('source_blobs')).find { |entry| entry['sha256'] == sha }.fetch('last_access')

@@ -50,9 +50,10 @@ module RegistryExplorer
 
     attr_reader :token, :path
 
-    def initialize(storage, token: nil, path: nil, unavailable_reason: nil)
+    def initialize(storage, token: nil, path: nil, unavailable_reason: nil, enabled: true)
       @storage, @token = storage, token.to_s.dup.freeze
-      @enabled = !token.nil?
+      raise InvalidInput, 'REGISTRY_ACCESS_ENABLED must be true or false' unless [true, false].include?(enabled)
+      @enabled = enabled
       raise InvalidInput, 'REGISTRY_ACCESS_TOKEN must contain 32 to 512 visible ASCII characters' unless @token.empty? || @token.match?(/\A[!-~]{32,512}\z/)
       @path = File.expand_path(path.to_s.empty? ? "#{storage.lock_path}.access.sqlite3" : path).freeze
       @unavailable_reason = unavailable_reason.to_s.empty? ? 'not_configured' : unavailable_reason.to_s[0, 300]

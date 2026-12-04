@@ -42,7 +42,7 @@ and [performance.md](performance.md) for measurements and diagnostics.
 - ArchiveReader streams Minitar headers/member reads, with bounded listings,
   16 MiB previews and a 16-entry fingerprinted listing cache. It does not extract
   whole layers or follow archive links. Duplicate members use the final entry.
-- AccessHistory receives optional authenticated Distribution notifications into a
+- AccessHistory receives optional Distribution notifications into a
   separate local SQLite index. Immutable per-request views aggregate last direct
   observations; registry scanning, snapshot invalidation and maintenance never
   depend on this optional source.
@@ -107,7 +107,15 @@ changing their links or selecting additional tags for deletion.
 
 ## Access observations
 
-`POST /registry-events` is a session-free, bounded, bearer-authenticated callback.
+`POST /registry-events` is a session-free, bounded callback. Collection defaults
+to enabled; `REGISTRY_ACCESS_ENABLED=false` explicitly opts out without filesystem
+work. An absent or empty `REGISTRY_ACCESS_TOKEN` accepts unauthenticated delivery
+with a startup warning; a nonempty value requires a valid bearer credential.
+Tokenless deployments must restrict the callback to trusted senders. Invalid
+enabled flags and malformed nonempty secrets fail startup, never silently changing
+authentication. Both enabled modes share UI states and read-only behaviour, and
+never change maintenance policy. Until a compatible access notification arrives,
+the enabled collector reports unverified delivery, not unavailable or no activity.
 It accepts native v1/v2 envelopes and older compatible event shapes; malformed
 envelopes fail before writes, unsupported events are ignored, and storage failures
 return retryable 503 responses. Only valid pull observations with a repository,

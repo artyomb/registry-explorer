@@ -10,6 +10,11 @@ production. Ordinary specs use their own fixtures.
 - `extracted_layer/`: an extracted nginx template and its directory listing.
   This is an inspection sample, not an application archive-reader cache.
 - `config_snapshots/`: two JSON image configs for comparing build metadata/history.
+- `registry_descriptor_cache_check.rb`: reproduces post-GC stale descriptors in
+  pinned Registry 3.0.0 and 3.1.2, with/without descriptor caching. Uses actual
+  explorer GC on disposable fixtures, then verifies HEAD, complete GET bodies,
+  subsequent manifest validation, restart and forced byte re-upload. See
+  [known registry issues](../src_registry_explorer/.knowledge/registry-known-issues.md).
 
 `registry_data/` is the writable local development registry, copied from
 `../registry_example_backup/` without hard links.
@@ -47,3 +52,24 @@ CONSOLE_LEVEL=error bundle exec ruby benchmarks/refresh.rb \
 Never run destructive integration specs on an original backup. Make a disposable
 copy under `/tmp/registry-explorer-integration-...` first; see
 [Backend Operations](../src_registry_explorer/.knowledge/backend-operations.md).
+
+## Descriptor cache check
+
+The standalone cache probe requires local Docker, `curl`, the explorer bundle and these
+images (pull once before running):
+
+```sh
+docker pull registry:3.0.0@sha256:6c5666b861f3505b116bb9aa9b25175e71210414bd010d92035ff64018f9457e
+docker pull registry:3.1.2@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
+cd src_registry_explorer
+bundle exec ruby ../debugging_registry_explorer/registry_descriptor_cache_check.rb
+```
+
+The probe creates private `/tmp/registry-explorer-cache-check-*` data and
+loopback-bound `registry-cache-check-*` containers, and removes them on
+completion/failure. It does not use Compose data, production storage or the
+supplied backup. It rejects non-Unix-socket Docker endpoints;
+ensure the chosen daemon is local to this checkout. See the
+[descriptor-cache investigation](../src_registry_explorer/.knowledge/descriptor-cache-gc.md)
+for the failure mechanism and operational choices; the probe does not alter any
+deployment settings or cleanup policy.

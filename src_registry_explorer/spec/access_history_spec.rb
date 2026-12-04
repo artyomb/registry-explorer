@@ -1,3 +1,5 @@
+require 'open3'
+require 'rbconfig'
 require_relative '../backend/runtime'
 
 RSpec.describe RegistryExplorer::AccessHistory do
@@ -21,7 +23,7 @@ RSpec.describe RegistryExplorer::AccessHistory do
   def receive(*events) = @history.receive({'events' => events}, now: @now)
 
   it 'does no filesystem work when collection is unavailable and distinguishes unverified delivery from no observations' do
-    disabled = described_class.new(@storage)
+    disabled = described_class.new(@storage, enabled: false)
     expect(disabled).not_to be_enabled
     expect(disabled.snapshot.status).to eq('unavailable')
     expect { disabled.receive({'events' => [event]}) }.to raise_error(RegistryExplorer::UnsafeOperation)
@@ -37,14 +39,43 @@ RSpec.describe RegistryExplorer::AccessHistory do
     expect(view.verified_at).to eq(@now.iso8601(6))
   end
 
-  it 'enables collection and stores observations with an explicitly empty token' do
-    anonymous = described_class.new(@storage, token: '', path: @path)
-    expect(anonymous).to be_enabled
-    expect(anonymous.token).to eq('')
-    expect(anonymous.snapshot.status).to eq('unverified')
-    expect(anonymous.receive({'events' => [event]}, now: @now)).to include(accepted: 1)
-    expect(anonymous.snapshot.digest('a' * 64)).to include(ip: '192.0.2.12')
-    expect(anonymous.snapshot.status).to eq('available')
+  it 'enables collection and stores observations with an absent or empty token' do
+    [nil, ''].each do |token|
+      anonymous = described_class.new(@storage, token: token, path: @path)
+      expect(anonymous).to be_enabled
+      expect(anonymous.token).to eq('')
+      expect(anonymous.receive({'events' => [event]}, now: @now)).to include(accepted: 1)
+      expect(anonymous.snapshot.digest('a' * 64)).to include(ip: '192.0.2.12')
+      expect(anonymous.snapshot.status).to eq('available')
+    end
+  end
+
+  it 'enables collection by default regardless of token presence and supports an explicit deployment opt-out' do
+    script = <<~RUBY
+      require_relative 'backend/runtime'
+      runtime = RegistryExplorer::Runtime.default
+      puts JSON.generate(enabled: runtime.access_history.enabled?, status: runtime.access_history.snapshot.status)
+      runtime.stop
+    RUBY
+    [[nil, nil], [nil, ''], [nil, 't' * 40], ['true', nil], ['false', nil], ['false', 't' * 40]].each do |enabled, token|
+      env = {'REGISTRY_ROOT' => @storage.root, 'REGISTRY_HOST' => nil, 'READ_ONLY_MODE' => 'true',
+             'REGISTRY_ACCESS_ENABLED' => enabled, 'REGISTRY_ACCESS_TOKEN' => token, 'REGISTRY_ACCESS_DB_PATH' => @path,
+             'REGISTRY_AUTO_CLEANUP' => '', 'CACHE_AUTO_REFRESH' => 'false',
+             'STORAGE_LOCK_PATH' => File.join(@storage.root, '.registry-explorer.lock')}
+      output, error, status = Open3.capture3(env, RbConfig.ruby, '-e', script, chdir: File.expand_path('..', __dir__))
+      expect(status.success?).to be(true), "Runtime startup failed: #{output}\n#{error}"
+      expect(JSON.parse(output)).to eq({'enabled' => enabled != 'false', 'status' => enabled == 'false' ? 'unavailable' : 'unverified'})
+    end
+    output, error, status = Open3.capture3({'REGISTRY_ACCESS_ENABLED' => 'invalid'}, RbConfig.ruby, '-e', script,
+                                         chdir: File.expand_path('..', __dir__))
+    expect(status.success?).to be(false), output
+    expect(error).to include('REGISTRY_ACCESS_ENABLED must be true or false')
+  end
+
+  it 'rejects nonboolean collection settings' do
+    [nil, '', 'false', 0].each do |enabled|
+      expect { described_class.new(@storage, enabled: enabled) }.to raise_error(RegistryExplorer::InvalidInput)
+    end
   end
 
   it 'records direct manifest, tag, digest and ancestor repository observations without crossing repository boundaries' do

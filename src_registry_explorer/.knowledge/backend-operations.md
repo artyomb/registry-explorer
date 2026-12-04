@@ -1,5 +1,8 @@
 # Backend operations
 
+See [known registry issues](registry-known-issues.md) for active upstream limitations
+and deployment pitfalls, including external-GC descriptor cache consistency.
+
 ## Configuration
 
 | Variable | Default / meaning |
@@ -10,7 +13,8 @@
 | IMAGES_REGISTRY_HOST | Registry hostname displayed in image references |
 | READ_ONLY_MODE | true; enforced below every mutation entry point; DBG defaults to false |
 | REGISTRY_AUTO_CLEANUP | Empty/absent disables; JSON daily UTC schedule and retention policy |
-| REGISTRY_ACCESS_TOKEN | Empty/absent disables access collection; shared 32-512 visible ASCII character notification secret |
+| REGISTRY_ACCESS_ENABLED | true; false explicitly disables collection; only true/false are accepted |
+| REGISTRY_ACCESS_TOKEN | Absent/empty accepts unauthenticated notifications; nonempty requires a shared 32-512 visible ASCII character secret |
 | REGISTRY_ACCESS_DB_PATH | Optional local SQLite path; defaults to STORAGE_LOCK_PATH + .access.sqlite3 |
 | REGISTRY_ACCESS_UNAVAILABLE_REASON | Optional public explanation when access collection is disabled |
 | STORAGE_LOCK_PATH | v2/.registry-explorer.lock; same underlying file across instances |
@@ -36,9 +40,15 @@ Pulls can remain available during maintenance.
 ## Access history
 
 Distribution's API and filesystem do not expose historical pull times or client
-addresses. Optional authenticated notifications provide observations from the time
+addresses. Optional notifications provide observations from the time
 collection starts, not a reconstruction of past activity. Access information never
 changes retention, graph protection or garbage-collection eligibility.
+
+Collection is enabled by default, including when `REGISTRY_ACCESS_TOKEN` is absent
+or empty. Set `REGISTRY_ACCESS_ENABLED=false` to turn it off explicitly. Until a
+compatible pull notification arrives, enabled collection is shown as unverified,
+not as evidence of no activity. Registry notification destinations must still be
+configured; enabling the collector does not configure the registry automatically.
 
 Set `REGISTRY_ACCESS_TOKEN` on the explorer to a long random shared secret (for
 example, `openssl rand -hex 32`). Configure the registry notification endpoint with
@@ -60,9 +70,23 @@ Use the callback address reachable from the registry, not the browser's localhos
 Keep the callback private, use TLS across untrusted networks and allow it through
 ingress authentication with the shared bearer credential. Do not log the secret.
 Use a distinct token and index per registry, not one database for unrelated registries.
+For a private, trusted notification network, leave `REGISTRY_ACCESS_TOKEN` absent
+or empty to accept notifications without authentication. Omit the registry
+endpoint's `headers` section in that mode. Nonempty invalid/weak tokens and invalid
+`REGISTRY_ACCESS_ENABLED` values fail startup rather than silently changing the
+authentication or collection mode. Restart/recreate the explorer after changing
+these settings.
+
+Unauthenticated collection logs a startup warning. Restrict `/registry-events`
+to trusted registry senders using network/ingress controls: any reachable caller
+can otherwise submit forged access timestamps and IPs. Do not expose this mode
+on a public endpoint. Without callback authentication, omit only the notification
+Authorization header; existing registry/client authentication is unrelated.
+
 The callback also works in explorer read-only mode: only its separate metadata
-index is written, never registry data. Invalid credentials are rejected before
-reading the body. The endpoint accepts at most 1 MiB and 1,000 events per request.
+index is written, never registry data. When a token is configured, missing/invalid
+credentials are rejected before reading the body. Both modes enforce the same JSON
+validation, at most 1 MiB and 1,000 events per request, and retryable storage errors.
 
 Native access notifications work with Registry 2.8.3 and 3.1.2; support is not
 inferred from a version string or a successful registry API request. Older or
@@ -121,11 +145,14 @@ Storage errors preserve browsing and produce an unavailable state plus a structu
 warning. Callback storage failures return 503 so the registry can retry. Do not
 delete the database to fix a delivery problem: that discards observed history.
 
-For local Docker debugging, Compose forwards `REGISTRY_ACCESS_TOKEN` to the
-explorer and `REGISTRY_NOTIFICATIONS_ENDPOINTS` to Distribution, both disabled by
-default. Set the latter to a JSON endpoint array with callback
-`http://registry_explorer:7000/registry-events` and the matching bearer header,
-then recreate both services. This JSON is a Distribution environment override;
+For local Docker debugging, Compose forwards `REGISTRY_ACCESS_TOKEN` and
+`REGISTRY_ACCESS_ENABLED` to the explorer. Collection defaults to enabled without
+authentication if no token is supplied; set `REGISTRY_ACCESS_ENABLED=false` to opt
+out. `REGISTRY_NOTIFICATIONS_ENDPOINTS` on Distribution defaults to an empty array.
+Set it to a JSON endpoint array with callback
+`http://registry_explorer:7000/registry-events` and the matching bearer header when
+using a nonempty token. For tokenless testing, omit the token and endpoint headers.
+Recreate both services. This JSON is a Distribution environment override;
 registry YAML does not automatically interpolate shell variables. For native IDE
 debugging, set the token in the IDE environment and choose a callback host/port
 reachable from the registry container. Development-mode Sinatra also checks the
@@ -138,8 +165,84 @@ callback server, and remove their containers afterward:
 REGISTRY_ACCESS_INTEGRATION=true bundle exec rspec spec/integration/access_notifications_spec.rb
 ```
 
-They cover Registry 3.1.2 and 2.8.3 with real manifest requests and notification
-delivery, plus 2.8.3 with notifications disabled. No supplied backup is modified.
+They cover Registry 3.1.2 and 2.8.3 with authenticated, empty-token and absent-token
+delivery, Registry 3.0.0 with tokenless delivery, 2.8.3 with notifications disabled,
+and 3.1.2 with collection explicitly disabled.
+Real manifest GET/HEAD and blob GET observations are checked. No supplied backup
+is modified.
+
+### Swarm collection diagnostics
+
+If the UI reports "Notification collection is not configured", check the explorer's
+actual task environment for `REGISTRY_ACCESS_ENABLED=false`. An absent or empty
+`REGISTRY_ACCESS_TOKEN` does not disable collection. A healthy `/healthcheck` does
+not verify notification setup. Enable a deliberately disabled collector with:
+
+```text
+REGISTRY_ACCESS_ENABLED=true
+```
+
+Keep nondefault settings in the deployment source, not only in a local shell. A
+manager can enable collection on the inspected service without changing its
+storage or retention policy:
+
+```sh
+docker service update --env-add 'REGISTRY_ACCESS_ENABLED=true' builder_registry_registry_explorer
+```
+
+This replaces the explorer task; expect a brief interruption. An ad hoc service
+update is not persistent across a redeployment that restores a disabled value.
+On builds with this default, no token environment entry is needed. If a running
+image predates default-enabled collection, deploy the current build first.
+
+The registry must also send notifications to the collector. Keep all existing
+endpoint settings, including `alistener`, and append this item under
+`notifications.endpoints` in the registry's mounted configuration:
+
+```yaml
+- name: registry-explorer
+  disabled: false
+  url: http://registry_explorer:7000/registry-events
+  timeout: 1s
+  threshold: 5
+  backoff: 1s
+```
+
+Use the internal service alias on the shared overlay network. The public explorer
+URL may be protected by interactive OAuth and is not the callback address. A
+separate listener at `/on_registry_events` does not forward observations into the
+explorer automatically. Do not replace its endpoint or remove existing filters
+without checking their purpose; the explorer endpoint needs pull events enabled.
+Apply/redeploy the registry configuration in a controlled no-push window. Swarm
+service inspection shows the config name/ID, not its contents; inspect the actual
+registry task's `/etc/distribution/config.yml`, not an nginx registry-UI container.
+
+On the node running the explorer task, read its status without going through OAuth:
+
+```sh
+EXPLORER_ID=$(docker ps -q --filter label=com.docker.swarm.service.name=builder_registry_registry_explorer)
+docker exec "$EXPLORER_ID" curl -fsS http://127.0.0.1:7000/registry-access-status
+```
+
+Expected progression: `unavailable/not_configured` when explicitly disabled,
+`unverified/delivery_not_verified` when enabled (the default), then `available`
+after a compatible pull notification. If it stays unverified, check the registry's
+delivery errors, callback DNS/connectivity and endpoint filters. An empty-envelope
+POST can check readiness without manufacturing access observations:
+
+```sh
+docker exec "$EXPLORER_ID" curl --fail-with-body -sS -H 'Content-Type: application/json' \
+  --data '{"events":[]}' http://127.0.0.1:7000/registry-events
+```
+
+Tokenless mode returns 202 with `accepted: 0`; disabled mode returns 503; configured
+Bearer mode needs its credential and returns 401 without it. Do not disable auth
+to work around an incorrect token. This checks collector readiness, not delivery
+from the registry. Pull a known image again after setup; earlier
+uncollected pulls cannot be reconstructed. The existing `/var/docker-registry` to
+`/var/lib/registry` mount already persists the default access database, so no extra
+volume is needed for the inspected writable single-node setup. Keep tokenless
+callbacks private; neither this setup nor access observations change deletion.
 
 ## Automatic cleanup
 
@@ -195,10 +298,16 @@ automatic push blocking is performed: notifying users does not prevent race
 conditions or corruption if they push during cleanup. Keep registry backups.
 
 Distribution's descriptor cache can report stale metadata for removed unused
-digests after filesystem GC, including a successful HEAD without blob data.
-Inspect physical storage to confirm removal and validate retained image bytes,
-not only HEAD responses. Restarting the registry clears its in-memory cache;
-the explorer does not automatically restart or reconfigure Distribution.
+digests after filesystem GC, including a successful HEAD without blob data and
+acceptance of a later manifest referencing the missing cached layer. This was
+reproduced in filesystem mode on both Registry 3.0.0 and 3.1.2, without concurrent
+pushes. Inspect physical storage to confirm removal and validate retained image
+bytes, not only HEAD responses. Evaluate disabling Distribution's native
+`storage.cache.blobdescriptor` (empty string), or a controlled registry restart
+after GC. Restart clears metadata, not missing bytes. Neither option changes
+retention; disabling descriptor caching has extra filesystem-I/O cost and a
+single-replica restart interrupts availability. The explorer does not automatically
+restart or reconfigure Distribution. See [the reproduction and runbook](descriptor-cache-gc.md).
 
 ## Build and run
 
